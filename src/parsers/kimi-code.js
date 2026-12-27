@@ -1,6 +1,12 @@
 const fs = require('fs');
 const path = require('path');
 const { estimateCost } = require('../pricing');
+const { addTokens } = require('./token-counts');
+const { PendingCalls } = require('./pending-calls');
+
+function callId(event) {
+  return event.toolCallId ?? event.tool_call_id ?? event.callId ?? event.call_id ?? event.id;
+}
 
 /**
  * Parse Kimi Code session logs
@@ -117,7 +123,7 @@ class KimiCodeParser {
     // Parse every agent wire.jsonl (main plus subagents) for conversation data
     for (const wireFile of this.getWireFiles(session.path)) {
       // Track tool calls to match with results within one agent's log
-      const pendingToolCalls = [];
+      const pendingToolCalls = new PendingCalls();
 
       try {
         const content = fs.readFileSync(wireFile, 'utf-8');
@@ -153,35 +159,12 @@ class KimiCodeParser {
                   name: event.name || 'unknown',
                   timestamp,
                   duration: null,
-                  success: true,
+                  success: null,
                   error: null,
-                  input: event.description || event.args?.command?.substring(0, 80) || null,
+                  input: event.description || event.args?.command?.substring?.(0, 80) || null,
                 };
                 parsed.toolCalls.push(toolCall);
-                pendingToolCalls.push(toolCall);
-              }
-
-              // Tool result: match it to the pending call and record failures.
-              // Results are nested inside context.append_loop_event, mirroring
-              // the nested Claude tool_result fix.
-              if (event.type === 'tool.result') {
-                if (event.error || event.isError) {
-                  const errorMessage = String(event.error || 'Tool error').substring(0, 100);
-                  parsed.errors.push({ message: errorMessage, timestamp });
-                  if (pendingToolCalls.length > 0) {
-                    const failedTool = pendingToolCalls[pendingToolCalls.length - 1];
-                    failedTool.success = false;
-                    failedTool.error = errorMessage;
-                  }
-                }
-                if (pendingToolCalls.length > 0) {
-                  const lastTool = pendingToolCalls[pendingToolCalls.length - 1];
-                  // Calculate duration if both timestamps exist
-                  if (lastTool.timestamp && timestamp) {
-                    lastTool.duration = (timestamp - lastTool.timestamp) / 1000;
-                  }
-                  pendingToolCalls.pop();
-                }
+                pendingToolCalls.add(callId(event), toolCall);
               }
 
               // Assistant text output
@@ -218,24 +201,26 @@ class KimiCodeParser {
             // Token usage: usage.record carries four buckets. Keep them
             // separate so cache reads and cache writes are priced correctly.
             if (entry.type === 'usage.record' && entry.usage) {
-              parsed.totalTokens.input += entry.usage.inputOther || 0;
-              parsed.totalTokens.output += entry.usage.output || 0;
-              parsed.totalTokens.cacheRead += entry.usage.inputCacheRead || 0;
-              parsed.totalTokens.cacheWrite += entry.usage.inputCacheCreation || 0;
+              addTokens(parsed.totalTokens, 'input', entry.usage.inputOther);
+              addTokens(parsed.totalTokens, 'output', entry.usage.output);
+              addTokens(parsed.totalTokens, 'cacheRead', entry.usage.inputCacheRead);
+              addTokens(parsed.totalTokens, 'cacheWrite', entry.usage.inputCacheCreation);
             }
 
             // Token usage from turn.usage
             if (entry.type === 'turn.usage' && entry.usage) {
-              parsed.totalTokens.input += entry.usage.input_tokens || 0;
-              parsed.totalTokens.output += entry.usage.output_tokens || 0;
+              addTokens(parsed.totalTokens, 'input', entry.usage.input_tokens);
+              addTokens(parsed.totalTokens, 'output', entry.usage.output_tokens);
             }
 
-            // Errors
-            if (entry.type === 'tool.result' && entry.event?.error) {
-              parsed.errors.push({
-                message: String(entry.event.error).substring(0, 100),
-                timestamp,
-              });
+            // Some exports wrap results in a loop event, others log them directly.
+            const result = entry.type === 'context.append_loop_event' ? entry.event : entry;
+            if (result?.type === 'tool.result') {
+              const details = result.event || result;
+              const failed = details.error || details.isError || details.is_error || details.success === false;
+              const error = failed ? String(details.error || 'Tool error').substring(0, 100) : null;
+              pendingToolCalls.finish(callId(details) ?? callId(result), timestamp, error);
+              if (error) parsed.errors.push({ message: error, timestamp });
             }
 
             // Retry detection

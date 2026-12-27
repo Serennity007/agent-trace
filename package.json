@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node bin/cli.js",
-    "test": "node test/test.js && node --test test/cli.test.cjs"
+    "test": "node test/test.js && node --test test/cli.test.cjs test/claude-usage.test.cjs test/codex-usage.test.cjs test/opencode.test.cjs test/report.test.cjs test/tool-health.test.cjs"
   },
   "keywords": [
     "ai",

@@ -457,7 +457,7 @@ async function runTests() {
       assert.strictEqual(parsed.toolCalls.length, 2);
       assert.strictEqual(parsed.toolCalls[0].success, false);
       assert.strictEqual(parsed.toolCalls[0].error, 'exit code 1');
-      assert.strictEqual(parsed.toolCalls[1].success, true);
+      assert.strictEqual(parsed.toolCalls[1].success, null);
       assert.strictEqual(parsed.errors.length, 1);
     });
   });
@@ -536,6 +536,58 @@ async function runTests() {
         input: 250, output: 30, cacheRead: 0, cacheWrite: 0,
       });
       assertOneCostOfTruth(parsed);
+    });
+  });
+
+  test('matches overlapping Codex tool outputs by call_id and measures elapsed seconds', () => {
+    const entries = [
+      { type: 'function_call', call_id: 'a', name: 'read' },
+      { type: 'custom_tool_call', call_id: 'b', name: 'edit' },
+      { type: 'function_call_output', call_id: 'a', is_error: true },
+      { type: 'custom_tool_call_output', call_id: 'b' },
+    ].map((payload, i) => ({
+      type: 'response_item', timestamp: new Date([1000, 2000, 3500, 7000][i]), payload,
+    }));
+    withCodexSession(entries, file => {
+      const parsed = new CodexParser().parseSession(file);
+      const usage = SessionAnalyzer.getToolUsage(parsed.toolCalls);
+      assert.strictEqual(usage.read.successRate, 0);
+      assert.strictEqual(usage.edit.successRate, 100);
+      assert.strictEqual(usage.read.avgDuration, 2.5);
+      assert.strictEqual(usage.edit.avgDuration, 5);
+      assert.strictEqual(parsed.errors.length, 1);
+    });
+  });
+
+  test('does not reassign unknown or duplicate Codex outputs to another pending call', () => {
+    const entries = [
+      { type: 'function_call', call_id: 'a', name: 'read' },
+      { type: 'function_call', call_id: 'b', name: 'list' },
+      { type: 'function_call_output', is_error: true },
+      { type: 'function_call_output', call_id: 'b' },
+      { type: 'function_call_output', call_id: 'b', error: 'duplicate' },
+      { type: 'function_call_output', call_id: 'missing', is_error: true },
+      { type: 'function_call_output', call_id: 'a' },
+    ].map(payload => ({ type: 'response_item', payload }));
+    withCodexSession(entries, file => {
+      const { toolCalls } = new CodexParser().parseSession(file);
+      assert.deepStrictEqual(toolCalls.map(t => t.success), [true, true]);
+      assert.deepStrictEqual(toolCalls.map(t => t.duration), [null, null]);
+    });
+  });
+
+  test('matches an ID-less Codex output only when one call is pending', () => {
+    const entries = [
+      { type: 'response_item', timestamp: '2026-01-01T00:00:05Z',
+        payload: { type: 'custom_tool_call', name: 'edit' } },
+      { type: 'response_item', timestamp: '2026-01-01T00:00:02Z',
+        payload: { type: 'custom_tool_call_output', error: 'failed' } },
+    ];
+    withCodexSession(entries, file => {
+      const parsed = new CodexParser().parseSession(file);
+      assert.strictEqual(parsed.toolCalls[0].error, 'failed');
+      assert.strictEqual(parsed.toolCalls[0].duration, null);
+      assert.strictEqual(parsed.errors.length, 1);
     });
   });
 

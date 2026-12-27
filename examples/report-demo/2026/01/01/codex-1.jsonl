@@ -1,0 +1,8 @@
+{"type":"event_msg","payload":{"type":"user_message","message":"Synthetic request for the offline report."}}
+{"type":"response_item","payload":{"type":"function_call","call_id":"a","name":"read"}}
+{"type":"response_item","payload":{"type":"function_call","call_id":"b","name":"inspect"}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"b","output":"OK"}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"a","output":"OK"}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":91200,"output_tokens":6400,"cached_input_tokens":64560}}}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":"Sample complete."}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":91200,"output_tokens":6400,"cached_input_tokens":64560}}}}

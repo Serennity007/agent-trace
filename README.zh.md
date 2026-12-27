@@ -10,7 +10,7 @@
 
 <div align="center">
 
-**你的 Agent 到底在背着你干什么？追踪成本、Token、工具健康、每一条对话。**
+**在本机比较四种 AI 编程工具的估算费用、Token 用量和工具调用失败情况。**
 
 [![npm](https://img.shields.io/npm/v/@liangzhengtao/agent-trace.svg)](https://www.npmjs.com/package/@liangzhengtao/agent-trace)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -27,7 +27,7 @@
 
 你的 AI 编程 Agent 跑了好几个小时。它调用工具、烧 Token、不断重试。但你完全不知道：
 
-- 到底花了多少钱
+- 每个会话的费用估算是多少
 - 哪些工具一直在失败
 - 为什么重试了 15 次
 - 是模型不行还是工具在抽风
@@ -42,6 +42,25 @@ npx @liangzhengtao/agent-trace
 一条命令，无需 API Key，无需云服务，全部本地运行。
 
 ---
+
+## 离线用量报告
+
+在一个 HTML 文件里比较 **Codex、Claude Code、Kimi Code 和 OpenCode**。点击智能体名称可查看它的 Token 构成、工具调用失败次数和估算费用。下方的费用对比图始终保留本次导出的所有智能体。
+
+在这份源码的根目录运行以下命令即可体验 6 个合成会话。需要 Node.js 18 及以上版本，新增的参数尚未发布到 npm。
+
+```sh
+npm ci --ignore-scripts
+node bin/cli.js examples/report-demo --html report.html
+```
+
+用浏览器打开 `report.html`，点击右上角切换中英文，也可直接打印当前视图。页面无需联网，不加载脚本或外部资源。
+
+![6 个合成会话的费用对比与 Token 构成](docs/report-zh.png)
+
+示例中，缓存读取占 Token 总量的 **67.4%**。输出占 Token 总量的 **6.6%**，占估算费用的 **40.8%**。对照两条色带，就能看到每一类用量和费用的差异。工具调用单独列出失败次数和未匹配到结果的次数。费用按[内置美元费率](src/pricing.js)估算，可能与实际账单有差异。
+
+把 `examples/report-demo` 换成你的[日志目录](docs/first-run.md)即可分析自己的数据。每次导出需使用新文件名。页面只保留计数、智能体名称和估算费用，分享前请确认这些汇总数据可以公开。
 
 ## 快速开始
 
@@ -144,6 +163,7 @@ agent-trace [选项] [目录]
 选项:
   -s, --session <id>   分析指定会话
   -j, --json           输出 JSON 格式
+  --html <file>        将汇总报告写入新的 HTML 文件（源码版）
   -v, --verbose        显示详细时间线
   -a, --agent <type>   Agent 类型 (opencode, kimi-code, claude-code, codex)
   -n, --top <count>    显示花费最高的 N 个会话 (默认: 5)

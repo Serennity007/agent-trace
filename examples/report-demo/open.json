@@ -1,0 +1,31 @@
+{
+  "id": "synthetic-open",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Synthetic request for the offline report."
+    },
+    {
+      "role": "assistant",
+      "content": "Checking the sample.",
+      "usage": {
+        "input_tokens": 38600,
+        "output_tokens": 10200,
+        "cache_read_input_tokens": 74200,
+        "cache_creation_input_tokens": 3200
+      },
+      "tool_calls": [
+        {
+          "name": "read"
+        },
+        {
+          "name": "test",
+          "error": "Synthetic failure"
+        },
+        {
+          "name": "inspect"
+        }
+      ]
+    }
+  ]
+}

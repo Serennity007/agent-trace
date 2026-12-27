@@ -26,7 +26,7 @@
 <!-- 💬 ONE-LINER                                                      -->
 <!-- ═══════════════════════════════════════════════════════════════════ -->
 <p align="center">
-  <strong>🔍 What is your AI agent actually doing? Track costs, tokens, tool health, and every conversation — locally, in seconds.</strong>
+  <strong>Compare estimated costs, token usage and tool failures across four AI coding agents.</strong>
 </p>
 
 <p align="center">
@@ -52,6 +52,7 @@
 
 - [🧩 The Problem](#-the-problem)
 - [💡 The Solution](#-the-solution)
+- [Offline usage report](#offline-usage-report)
 - [🚀 Quick Start](#-quick-start)
 - [📊 What It Shows](#-what-it-shows)
 - [⚙️ Options](#%EF%B8%8F-options)
@@ -72,7 +73,7 @@
 
 Your AI coding agent runs for hours. It calls tools, burns tokens, retries failed operations. But you have no idea:
 
-- 💸 How much it actually cost
+- 💸 How much each session may have cost
 - 🔧 Which tools keep failing
 - 🔄 Why it retried 15 times
 - 🐌 Whether the model was slow or the tools were broken
@@ -87,6 +88,25 @@ npx @liangzhengtao/agent-trace
 **One command. No API keys. No cloud services. Everything runs locally.**
 
 ---
+
+## Offline usage report
+
+Compare **Codex, Claude Code, Kimi Code and OpenCode** in a single HTML file. Select an agent to inspect its tokens, tool failures and estimated cost. The comparison chart always shows all agents in the export.
+
+Run these commands from this source checkout with Node.js 18+ to try six synthetic sessions. The new flag is unreleased.
+
+```sh
+npm ci --ignore-scripts
+node bin/cli.js examples/report-demo --html report.html
+```
+
+Open `report.html` in any modern browser. Switch between English and Chinese, or print the selected view. The report works offline, with no scripts or external assets.
+
+![Offline usage report for six synthetic sessions showing cost by agent and token category](docs/report-en.png)
+
+In the demo, cache reads make up **67.4%** of the tokens. Output accounts for **6.6%** of tokens and **40.8%** of estimated cost. Compare the two bars to see which categories drive spending. The report lists failed calls separately from calls with no matched result. Costs use the [built-in USD rates](src/pricing.js) and can differ from invoices.
+
+To use your own logs, replace `examples/report-demo` with a [supported directory](docs/first-run.md). Choose a new filename for each export. Only counts, agent labels and cost estimates appear in the file. Review these figures before sharing.
 
 ## 🚀 Quick Start
 
@@ -198,6 +218,7 @@ agent-trace [options] [directory]
 Options:
   -s, --session  <id>   Analyze specific session
   -j, --json            Output as JSON
+      --html <file>     Write an aggregate report to a new .html file (source checkout)
   -v, --verbose         Show detailed conversation timeline and active periods
   -a, --agent    <name> Agent type (opencode, kimi-code, claude-code, codex)
   -n, --top      <n>    Show top N sessions by cost (positive integer, default: 5)

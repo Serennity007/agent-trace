@@ -1,0 +1,8 @@
+{"type":"turn.prompt","input":"Synthetic request for the offline report."}
+{"type":"context.append_loop_event","event":{"type":"tool.call","name":"read"}}
+{"type":"context.append_loop_event","event":{"type":"tool.result","content":"OK"}}
+{"type":"context.append_loop_event","event":{"type":"tool.call","name":"inspect"}}
+{"type":"context.append_loop_event","event":{"type":"tool.result","content":"OK"}}
+{"type":"context.append_loop_event","event":{"type":"tool.call","name":"test"}}
+{"type":"context.append_loop_event","event":{"type":"tool.result","content":"OK"}}
+{"type":"usage.record","usage":{"inputOther":41720,"output":14140,"inputCacheRead":193800,"inputCacheCreation":8600}}
