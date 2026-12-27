@@ -302,16 +302,16 @@ async function main() {
       Reporter.display(top, stats, costBreakdown, toolUsage, anomalies, timeline);
     }
 
-    // Show latest session
-    const latestSession = parsedSessions.reduce((latest, p) => {
-      if (!latest || !latest.endTime) return p;
-      if (!p.endTime) return latest;
-      return p.endTime > latest.endTime ? p : latest;
+    // Cost order is not time order. Never infer recency from a missing timestamp.
+    const latestSession = parsedSessions.reduce((latest, session) => {
+      if (!Number.isFinite(session.endTime?.getTime())) return latest;
+      return !latest || session.endTime > latest.endTime ? session : latest;
     }, null);
 
-    if (latestSession && latestSession.id !== topSessions[0]?.id) {
-      console.log(chalk.bold(`  🕐 Latest Session`));
+    if (latestSession && latestSession !== topSessions[0]) {
+      console.log(chalk.bold('  🕐 Latest Session'));
       console.log(DIVIDER);
+      console.log('  ' + latestSession.agentName + ' · ' + latestSession.id + ' · ' + latestSession.endTime.toISOString());
       const stats = SessionAnalyzer.getStats(latestSession);
       const costBreakdown = SessionAnalyzer.getCostBreakdown(latestSession);
       const toolUsage = SessionAnalyzer.getToolUsage(latestSession.toolCalls);

@@ -1,61 +1,57 @@
-# First run / 第一次使用
+# First run / 首次运行
 
-Use Node.js 18+ and npm. This source checkout includes unreleased directory/JSON fixes. Dependency installation needs network access; the invented fixture needs no personal logs or API key.
+[English guide](../README.md) · [中文指南](../README.zh.md) · [Synthetic logs / 合成日志](../examples/report-demo)
 
-以下使用当前源码与合成样本，需要 Node.js 18+ 和 npm。安装依赖需要网络，分析样例不需要个人日志或密钥。源码修复尚未发布到 npm。
+## 1. Get the preview / 获取预览版
+
+Use Git, Node.js 18+ and npm. The report preview lives on `feature/offline-usage-report`. A default clone of `main` or the published package may lack `--html`. If you already have this source tree, start at `npm ci`. Installation may require network access. All examples below use synthetic logs.
+
+需要 Git、Node.js 18 或更高版本及 npm。以下命令指定了报告预览分支，默认的 `main` 分支或 npm 发布版可能没有 `--html` 参数。如已有这份源码，从 `npm ci` 开始。安装依赖可能需要联网，以下样例均使用合成日志。
 
 ```sh
-git clone https://github.com/Serennity007/agent-trace.git
+git clone --branch feature/offline-usage-report --single-branch https://github.com/Serennity007/agent-trace.git
 cd agent-trace
 npm ci --ignore-scripts
 node bin/cli.js examples/session-demo -a opencode --json
 ```
 
-Expect one JSON object with `session = "synthetic-demo"`, 100 input tokens, 50 output tokens and one `read_file` tool call. This is invented data, not a usage or billing record.
+Check for a single JSON object with `session` set to `synthetic-demo`, 100 input tokens, 50 output tokens and one `read_file` call.
 
-成功时 `session` 为 `synthetic-demo`，输入/输出 token 为 100/50，含一次 `read_file` 调用。人工样本不代表真实使用或账单。
+应输出一个 JSON 对象。会话 ID 为 `synthetic-demo`，输入 100 个 Token，输出 50 个 Token，调用 `read_file` 一次。
 
-An explicit directory limits discovery to that directory. OpenCode reads JSON files directly inside it; Claude Code expects project subdirectories and Codex year/month/day subdirectories. Without a directory, the command discovers supported personal-session locations. Cost estimates use built-in rates, not actual bills or verified current model prices.
+If your copy lacks the example, the [verified revision](https://github.com/Serennity007/agent-trace/tree/d31231e192fb520a78c3303ed6280c523dfb4c66) includes both fixtures and the report command. / 若当前代码中没有样例，可从[已验证版本](https://github.com/Serennity007/agent-trace/tree/d31231e192fb520a78c3303ed6280c523dfb4c66)获取两组合成日志和报告功能。
 
-传目录时只查该目录，不回退个人会话。OpenCode 直接读取目录内 JSON；Claude Code、Codex 等保留各自目录层级。省略目录才自动查找个人会话位置。成本使用内置费率估算，不等于账单或已核验的当前模型价格。
-
-`--json` emits one document: an object for one session, an array for multiple sessions, `[]` for no sessions. Diagnostics use stderr. Invalid directories and absent `-s` selections fail with nonzero exit codes. JSON includes all matched sessions; `--top` controls only the terminal summary.
-
-`--json` 单会话输出对象、多会话输出数组、无会话输出 `[]`；诊断写入 stderr。目录无效或 `-s` 找不到会话时非零退出。JSON 包含全部匹配会话，`--top` 只控制终端汇总。
-
-## Offline report / 离线报告
-
-From a checkout containing the new `--html` option, run the following after installing dependencies. Use a fresh filename each time.
-
-在含有 `--html` 参数的源码目录安装依赖后运行以下命令。每次导出请换一个新文件名。
+## 2. Compare two exports / 对比两份报告
 
 ```sh
 node bin/cli.js examples/report-demo --html usage.html
 node bin/cli.js examples/report-demo -a codex -s codex-1 --html one-session.html
 ```
 
-Open the files in a browser. The full sample has six sessions across four agents and 1,233,900 tokens. The filtered sample has one Codex session and 195,200 tokens. Use `-a` and `-s` to narrow the report, or `--all` to include empty sessions. The terminal option `--top` does not limit exports. Use a new `.html` or `.htm` file. Use `--json`, `--verbose` and `--list-agents` separately from `--html`.
+Open both files in a browser. The language switch is at the top right. Each export requires a new filename. / 用浏览器分别打开这两份文件，右上角可切换语言。每次导出请换一个新文件名。
 
-浏览器中，第一份报告应显示 4 种工具、6 个会话、1,233,900 个 Token。第二份只显示一个 Codex 会话，合计 195,200 个 Token。可用 `-a`、`-s` 筛选，用 `--all` 保留空会话。`--top` 仅影响终端汇总。导出使用新的 `.html` 或 `.htm` 文件，`--html` 不能与 `--json`、`--verbose` 或 `--list-agents` 同用。
+| File / 文件 | Agents / 智能体 | Sessions / 会话 | Tokens | Estimated USD / 估算美元费用 |
+| --- | --- | --- | --- | --- |
+| `usage.html` | 4 | 6 | 1,233,900 | 2.4181 |
+| `one-session.html` | Codex | 1 | 195,200 | 0.4226 |
 
-HTML includes agent names and aggregate statistics. Session IDs, messages, file paths, tool names and tool arguments are omitted. Only calls explicitly marked as failed are counted as failures. Codex cumulative totals replace earlier estimates. If only per-turn deltas are available, each is counted once as recorded. Duplicate events without unique IDs may inflate totals.
+In the full report, output accounts for 81,180 tokens (6.6%) and an estimated $0.9870 (40.8%). The two bars use the same colors but different denominators. A dash indicates a zero denominator. The [rates](../src/pricing.js) are built-in estimates.
 
-HTML 仅包含智能体名称和汇总统计，省略会话 ID、消息、文件路径、工具名称和参数。失败次数只统计明确标记为失败的调用。Codex 有效的累计值会替换此前的统计，只有增量时则逐条相加。缺少唯一标识时，重复写入的增量可能导致高估。
+完整报告中，输出占 81,180 个 Token（6.6%），估算费用为 0.9870 美元（40.8%）。两条色带颜色相同，分母分别为总用量和估算总费用。分母为零时显示横线。[内置费率](../src/pricing.js)仅供估算。
 
-## Reading the numbers / 如何核对统计
+## 3. Inspect one failure / 定位一次失败
 
-In the full example, output accounts for 81,180 of 1,233,900 tokens (6.6%) and $0.9870 of $2.4181 in estimated cost (40.8%). The two bars use the same colors. Each uses its own total as the denominator. A dash indicates a zero denominator.
+```sh
+node bin/cli.js examples/report-demo -a opencode --json
+```
 
-在完整样例中，输出占 81,180 / 1,233,900 个 Token（6.6%），对应的估算费用占 0.9870 / 2.4181 美元（40.8%）。两条色带中相同颜色代表同一类别。分母为零时，占比显示为横线。
+Look for `toolUsage.test.failed` equal to 1. In the [source fixture](../examples/report-demo/open.json), the `test` call reports an error. The HTML summary omits tool names. JSON includes identifiers and tool names, and `--verbose` can include message previews. Check the contents before sharing.
 
-For Claude Code, updates with the same response ID replace only the valid fields they contain. Entries without an ID count independently. Invalid counts are ignored, so incomplete logs can understate usage.
+检查 `toolUsage.test.failed` 是否为 1。[样例源文件](../examples/report-demo/open.json)中，`test` 调用报告了错误。HTML 汇总省略工具名，JSON 包含标识符和工具名，`--verbose` 可能包含消息预览。分享前请检查内容。
 
-Claude Code 的同一条回复分段写入时，按回复 ID 保留各字段最后一次有效的值。没有 ID 的记录分别计入。无效计数会被忽略，日志不完整时可能低估用量。
+## Working with your logs / 使用自己的日志
 
-Tool success rates use only known outcomes. In JSON, `count` includes every call, `failed` counts explicit failures, and `unresolved` counts calls with no known outcome. If none are resolved, `successRate` is `null` and the terminal shows `N/A`. Durations are seconds. A measured zero contributes to the average, while missing times do not. Check `timed` to tell them apart. Legacy flat OpenCode records without a status or error retain their historical success default.
-
-工具成功率只统计结果明确的调用。JSON 中的 `count` 为总次数，`failed` 为失败次数，`unresolved` 为结果未知的次数。如果所有结果都未知，`successRate` 为 `null`，终端显示 `N/A`。耗时单位为秒，平均值只计入有耗时记录的调用（`timed`），包括实测为零的调用。旧版 OpenCode 单文件日志中未标注状态且无错误的调用仍按成功计入。
-
-Run `npm test` for parser, analyzer and CLI checks.
-
-[Six project entrypoints](https://github.com/Serennity007/repo-catalog/blob/main/docs/projects.md) · [Changes](../CHANGELOG.md)
+- Pass a [supported root](../README.md#supported-logs) explicitly to limit discovery. Omitting the directory searches the default home locations. OpenCode SQLite files only trigger a warning. / 显式传入[日志根目录](../README.zh.md#支持的日志)可限定查找范围。省略目录会查找用户主目录下的默认位置。OpenCode 的 SQLite 数据库只触发警告。
+- JSON returns one object for one session, an array for many, or `[]` for none. Diagnostics go to stderr. Invalid directories and missing `-s` selections fail. `--top` only changes terminal rankings. / JSON 在单会话时返回对象，多会话时返回数组，无会话时返回 `[]`。诊断信息写入标准错误流。目录无效或找不到指定会话时，命令以非零状态退出。`--top` 只影响终端排名。
+- Claude Code keeps the latest valid value of each usage field per response ID. Codex cumulative snapshots replace earlier estimates. Repeated increments without IDs can overstate usage. Invalid counters are ignored and can lead to underestimates. / Claude Code 按回复 ID 保留各字段最后一次有效值。Codex 的有效累计快照会替换此前估计。缺少标识的重复增量可能高估用量，忽略无效计数可能低估用量。
+- Tool success rates use known outcomes. `count` includes all calls, `failed` counts explicit failures and `unresolved` counts unknown outcomes. If none are known, `successRate` is `null`. Only `timed` calls contribute to the average in seconds, including measured zeroes. Legacy flat OpenCode entries with no status or error default to success. / 工具成功率只计入已知结果。`count` 为总次数，`failed` 为明确失败次数，`unresolved` 为未知次数。结果全部未知时，`successRate` 为 `null`。只有已计时的调用（`timed`）才参与平均耗时计算，单位为秒，实测零秒也计入。旧版单层 OpenCode 日志中，缺少状态且无报错的调用默认视为成功。

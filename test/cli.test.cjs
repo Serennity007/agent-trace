@@ -152,3 +152,33 @@ test('Codex JSON reports one estimated cost and cost breakdown', () => withFolde
   assert.equal(report.costBreakdown.total.cost, 12.5);
   assert.equal(report.costBreakdown.input.cost + report.costBreakdown.output.cost, 12.5);
 }));
+
+test('cost order never invents a latest session for undated logs', () => withFolder(dir => {
+  for (const id of ['one', 'two']) {
+    fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify({
+      id, messages: [{ role: 'assistant', content: 'test', usage: { input_tokens: 100 } }],
+    }));
+  }
+  const result = runTerminal(dir);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Most Expensive Session/);
+  assert.doesNotMatch(result.stdout, /Latest Session/);
+}));
+
+test('latest detail uses the last known timestamp even outside the cost ranking', () => withFolder(dir => {
+  function save(id, tokens, timestamp) {
+    fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify({
+      id, messages: [{ role: 'assistant', content: 'test', timestamp, usage: { input_tokens: tokens } }],
+    }));
+  }
+  save('priciest', 300, '2026-01-01T00:00:00Z');
+  save('latest', 200, '2026-01-10T02:03:04Z');
+  save('undated', 50, 'invalid');
+  const result = runTerminal(dir, '-n', '1');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Latest Session[\s\S]*opencode · latest · 2026-01-10T02:03:04\.000Z/);
+  save('priciest', 300, '2026-01-11T00:00:00Z');
+  const same = runTerminal(dir);
+  assert.equal(same.status, 0, same.stderr);
+  assert.doesNotMatch(same.stdout, /Latest Session/);
+}));

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Show the latest session only when a valid end time is available. Identify it by agent, session ID and UTC timestamp.
 - Compare each category’s share of tokens and estimated cost in the offline report.
 - Count the latest valid usage fields per Claude response ID. Ignore malformed token counters and guard sums against unsafe values.
 - Match overlapping Claude Code, Codex and Kimi Code results by call ID. Respect explicit OpenCode failures, including zero-duration calls.
