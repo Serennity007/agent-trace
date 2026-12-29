@@ -28,6 +28,20 @@ test('explicit empty directory yields JSON without discovering personal logs', (
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), []);
 }));
+test('mixed roots only discover Codex sessions in year/month/day folders', () => withFolder(dir => {
+  const log = path.join(root, 'examples/report-demo/2026/01/01/codex-1.jsonl');
+  for (const folder of ['2026/1/3', '2026/12/31', '2024/02/29', '2026/02/29', 'project/session/subagents',
+    'archive/01/01', '2026/13/01', '2026/01/32', '2026/00/00']) {
+    const dest = path.join(dir, folder);
+    fs.mkdirSync(dest, { recursive: true });
+    fs.copyFileSync(log, path.join(dest, folder.replaceAll('/', '-') + '.jsonl'));
+  }
+  const result = spawnSync(process.execPath, [path.join(root, 'bin/cli.js'), dir, '--json'],
+    { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const sessions = JSON.parse(result.stdout);
+  assert.deepEqual(sessions.map(s => s.session).sort(), ['2024-02-29', '2026-1-3', '2026-12-31']);
+}));
 test('discovers and parses the pre-1.2 OpenCode JSON tree', () => {
   const result = run(path.join(root, 'test', 'fixtures', 'opencode-json-tree'));
   assert.equal(result.status, 0, result.stderr);
@@ -129,6 +143,20 @@ test('--top rejects non-positive or non-numeric values with a clear error', () =
   assert.match(larger.stdout, /Top 10 Most Expensive Sessions/);
   assert.equal((larger.stdout.match(/^\s+\d+\s+fixture-/gm) || []).length, 3);
 }));
+test('a malformed first timestamp cannot hide later Codex activity', () => withFolder(dir => {
+  const day = path.join(dir, '2026', '01', '01');
+  fs.mkdirSync(day, { recursive: true });
+  const lines = ['invalid', '2026-01-01T00:00:02Z', '2026-01-01T00:00:08Z'].map(timestamp =>
+    JSON.stringify({ type: 'event_msg', timestamp, payload: { type: 'user_message', message: 'ok' } }));
+  fs.writeFileSync(path.join(day, 'dated.jsonl'), lines.join('\n'));
+  const result = spawnSync(process.execPath, [path.join(root, 'bin/cli.js'), dir, '--json'],
+    { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.stats.totalMessages, 3);
+  assert.equal(report.stats.duration, 6);
+}));
+
 test('Codex JSON reports one estimated cost and cost breakdown', () => withFolder(dir => {
   const day = path.join(dir, '2026', '01', '01');
   fs.mkdirSync(day, { recursive: true });
@@ -151,4 +179,34 @@ test('Codex JSON reports one estimated cost and cost breakdown', () => withFolde
   assert.equal(report.stats.estimatedCost, 12.5);
   assert.equal(report.costBreakdown.total.cost, 12.5);
   assert.equal(report.costBreakdown.input.cost + report.costBreakdown.output.cost, 12.5);
+}));
+
+test('cost order never invents a latest session for undated logs', () => withFolder(dir => {
+  for (const id of ['one', 'two']) {
+    fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify({
+      id, messages: [{ role: 'assistant', content: 'test', usage: { input_tokens: 100 } }],
+    }));
+  }
+  const result = runTerminal(dir);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Most Expensive Session/);
+  assert.doesNotMatch(result.stdout, /Latest Session/);
+}));
+
+test('latest detail uses the last known timestamp even outside the cost ranking', () => withFolder(dir => {
+  function save(id, tokens, timestamp) {
+    fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify({
+      id, messages: [{ role: 'assistant', content: 'test', timestamp, usage: { input_tokens: tokens } }],
+    }));
+  }
+  save('priciest', 300, '2026-01-01T00:00:00Z');
+  save('latest', 200, '2026-01-10T02:03:04Z');
+  save('undated', 50, 'invalid');
+  const result = runTerminal(dir, '-n', '1');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Latest Session[\s\S]*opencode · latest · 2026-01-10T02:03:04\.000Z/);
+  save('priciest', 300, '2026-01-11T00:00:00Z');
+  const same = runTerminal(dir);
+  assert.equal(same.status, 0, same.stderr);
+  assert.doesNotMatch(same.stdout, /Latest Session/);
 }));

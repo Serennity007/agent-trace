@@ -2,6 +2,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { estimateCost } = require('../pricing');
+const { addTokens } = require('./token-counts');
 
 function isDirectory(target) {
   try {
@@ -27,8 +28,17 @@ function listJsonFiles(dir) {
   }
 }
 
-function tokenCount(value) {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+// An empty array is a valid session for --all. A missing array is unrelated
+// JSON. Some exporters leave messages empty and populate turns instead.
+function inlineMessages(data) {
+  const messages = Array.isArray(data?.messages) ? data.messages : null;
+  if (messages?.length) return messages;
+  return Array.isArray(data?.turns) ? data.turns : messages;
+}
+
+function flatSessionId(data, fallback) {
+  if (typeof data.id === 'string' && data.id.trim()) return data.id;
+  return Number.isFinite(data.id) ? String(data.id) : fallback;
 }
 
 // OpenCode stores timestamps as epoch milliseconds; tolerate ISO strings and
@@ -86,19 +96,11 @@ function errorText(error) {
 function addTokenUsage(parsed, usage) {
   if (!usage || typeof usage !== 'object') return;
   const cache = usage.cache && typeof usage.cache === 'object' ? usage.cache : {};
-  parsed.totalTokens.input += tokenCount(usage.input !== undefined ? usage.input : usage.input_tokens !== undefined ? usage.input_tokens : usage.prompt_tokens);
-  const output = usage.output !== undefined ? usage.output
-    : usage.output_tokens !== undefined ? usage.output_tokens
-      : usage.completion_tokens;
-  parsed.totalTokens.output += tokenCount(output) + tokenCount(usage.reasoning !== undefined ? usage.reasoning : usage.reasoning_tokens);
-  const cacheRead = cache.read !== undefined ? cache.read
-    : usage.cache_read_input_tokens !== undefined ? usage.cache_read_input_tokens
-      : usage.cacheRead;
-  const cacheWrite = cache.write !== undefined ? cache.write
-    : usage.cache_creation_input_tokens !== undefined ? usage.cache_creation_input_tokens
-      : usage.cacheWrite;
-  parsed.totalTokens.cacheRead += tokenCount(cacheRead);
-  parsed.totalTokens.cacheWrite += tokenCount(cacheWrite);
+  addTokens(parsed.totalTokens, 'input', usage.input ?? usage.input_tokens ?? usage.prompt_tokens);
+  addTokens(parsed.totalTokens, 'output', usage.output ?? usage.output_tokens ?? usage.completion_tokens);
+  addTokens(parsed.totalTokens, 'output', usage.reasoning ?? usage.reasoning_tokens);
+  addTokens(parsed.totalTokens, 'cacheRead', cache.read ?? usage.cache_read_input_tokens ?? usage.cacheRead);
+  addTokens(parsed.totalTokens, 'cacheWrite', cache.write ?? usage.cache_creation_input_tokens ?? usage.cacheWrite);
 }
 
 function createParsed(id, agentName) {
@@ -159,18 +161,32 @@ function storagePathFromSessionFile(filePath) {
   return path.dirname(path.dirname(projectDir)); // <storage>
 }
 
+function toolOutcome(state) {
+  if (state.success === false || state.status === 'error' || state.status === 'failed' || state.error) {
+    return { success: false, error: errorText(state.error).substring(0, 200) };
+  }
+  // Older flat exports omit status on successful calls.
+  const pending = state.status === 'running' || state.status === 'pending';
+  return { success: pending ? null : true, error: null };
+}
+
+function recordToolCall(parsed, call) {
+  parsed.toolCalls.push(call);
+  if (call.success === false) {
+    parsed.errors.push({ message: call.error, timestamp: call.timestamp });
+  }
+}
+
 function toolCallFromPart(part, messageTime) {
   const state = part.state && typeof part.state === 'object' ? part.state : {};
   const stateTime = state.time && typeof state.time === 'object' ? state.time : {};
   const start = pickTime(stateTime.start);
   const end = pickTime(stateTime.end);
-  const failed = state.status === 'error' || state.status === 'failed' || !!state.error;
   return {
     name: part.tool || part.name || 'unknown',
     timestamp: start || messageTime || null,
-    duration: start && end ? (end - start) / 1000 : null,
-    success: !failed,
-    error: failed ? errorText(state.error).substring(0, 200) : null,
+    duration: start && end && end >= start ? (end - start) / 1000 : null,
+    ...toolOutcome(state),
     input: state.input ? JSON.stringify(state.input).substring(0, 80) : null,
   };
 }
@@ -323,7 +339,7 @@ class OpenCodeParser {
     const messageDir = path.join(tree.storagePath, 'message', id);
     const partDir = path.join(tree.storagePath, 'part', id);
     const hasMessageFiles = listJsonFiles(messageDir).length > 0;
-    const hasInlineMessages = Array.isArray(info.messages) && info.messages.length > 0;
+    const hasInlineMessages = Boolean(inlineMessages(info)?.length);
     sessions.push({
       file: filePath,
       id,
@@ -349,17 +365,14 @@ class OpenCodeParser {
     for (const file of files) {
       const filePath = path.join(basePath, file);
       const content = readJson(filePath);
-      // Skip unrelated JSON (config/auth files) that shares the directory.
-      const looksLikeSession = content && typeof content === 'object' &&
-        (Array.isArray(content.messages) || Array.isArray(content.turns) || content.id !== undefined);
-      if (!looksLikeSession) continue;
-      const hasContent = (content.messages && content.messages.length > 0) ||
-        (content.turns && content.turns.length > 0);
+      const messages = inlineMessages(content);
+      if (!messages) continue;
+      const id = flatSessionId(content, path.basename(file, '.json'));
       sessions.push({
         file: filePath,
-        id: content.id || file.replace('.json', ''),
-        data: content,
-        hasContent,
+        id,
+        data: { ...content, id },
+        hasContent: messages.length > 0,
       });
     }
     return sessions;
@@ -377,7 +390,7 @@ class OpenCodeParser {
       if (isJsonTreeSessionFile(sessionData)) {
         return this.parseJsonTreeSession({ file: sessionData });
       }
-      return this.parseLegacySession(readJson(sessionData) || {});
+      return this.parseLegacySession(readJson(sessionData) || {}, path.basename(sessionData, '.json'));
     }
     if (!sessionData || typeof sessionData !== 'object') {
       return this.parseLegacySession({});
@@ -392,7 +405,7 @@ class OpenCodeParser {
     // findSessions() hands flat sessions to the CLI as { data, ... }.
     if (sessionData.data && typeof sessionData.data === 'object' &&
       !Array.isArray(sessionData.messages) && !Array.isArray(sessionData.turns)) {
-      return this.parseLegacySession(sessionData.data);
+      return this.parseLegacySession(sessionData.data, sessionData.id);
     }
     return this.parseLegacySession(sessionData);
   }
@@ -444,11 +457,7 @@ class OpenCodeParser {
         if (part.type === 'text' && typeof part.text === 'string') {
           content += part.text;
         } else if (part.type === 'tool') {
-          const toolCall = toolCallFromPart(part, created);
-          parsed.toolCalls.push(toolCall);
-          if (!toolCall.success) {
-            parsed.errors.push({ message: toolCall.error, timestamp: toolCall.timestamp });
-          }
+          recordToolCall(parsed, toolCallFromPart(part, created));
         }
       }
       if (!content) content = messageText(msg);
@@ -495,10 +504,10 @@ class OpenCodeParser {
    * Parse the legacy flat layout: a single JSON file with `messages`/`turns`
    * arrays (also used for an explicitly supplied session directory).
    */
-  parseLegacySession(sessionData) {
+  parseLegacySession(sessionData, fallbackId = 'unknown') {
     const data = sessionData && typeof sessionData === 'object' ? sessionData : {};
-    const messages = data.messages || data.turns || [];
-    const parsed = createParsed(data.id || 'unknown', this.agentName);
+    const messages = inlineMessages(data) || [];
+    const parsed = createParsed(flatSessionId(data, fallbackId), this.agentName);
 
     for (const msg of messages) {
       if (!msg || typeof msg !== 'object') continue;
@@ -513,16 +522,16 @@ class OpenCodeParser {
       addTokenUsage(parsed, msg.usage || msg.tokens);
 
       // Track tool calls
-      if (msg.tool_calls || msg.toolCalls) {
-        const tools = msg.tool_calls || msg.toolCalls;
+      const tools = msg.tool_calls || msg.toolCalls;
+      if (Array.isArray(tools)) {
         for (const tool of tools) {
           if (!tool || typeof tool !== 'object') continue;
-          parsed.toolCalls.push({
+          recordToolCall(parsed, {
             name: tool.name || (tool.function && tool.function.name) || 'unknown',
             timestamp: timestamp || null,
-            duration: tool.duration || null,
-            success: !tool.error,
-            error: tool.error || null,
+            // Flat durations are already in seconds, including zero.
+            duration: Number.isFinite(tool.duration) && tool.duration >= 0 ? tool.duration : null,
+            ...toolOutcome(tool),
           });
         }
       }
@@ -556,20 +565,24 @@ class OpenCodeParser {
    * Analyze tool health
    */
   analyzeToolHealth(toolCalls) {
-    const health = {};
+    const health = new Map();
     for (const call of toolCalls) {
-      if (!health[call.name]) {
-        health[call.name] = { total: 0, success: 0, failed: 0, errors: [] };
+      const name = String(call.name || 'unknown');
+      if (!health.has(name)) {
+        health.set(name, { total: 0, success: 0, failed: 0, unresolved: 0, errors: [] });
       }
-      health[call.name].total++;
-      if (call.success) {
-        health[call.name].success++;
+      const data = health.get(name);
+      data.total++;
+      if (call.success === true) {
+        data.success++;
+      } else if (call.success === false) {
+        data.failed++;
+        if (call.error) data.errors.push(call.error);
       } else {
-        health[call.name].failed++;
-        if (call.error) health[call.name].errors.push(call.error);
+        data.unresolved++;
       }
     }
-    return health;
+    return Object.fromEntries(health);
   }
 
   /**

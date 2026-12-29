@@ -1,5 +1,3 @@
-const fs = require('fs');
-const path = require('path');
 const { getPricing, estimateCost } = require('../pricing');
 
 /**
@@ -65,29 +63,28 @@ class SessionAnalyzer {
    * Analyze tool usage patterns
    */
   static getToolUsage(toolCalls) {
-    const usage = {};
+    // Tool names are log data and may also be built-in property names.
+    const usage = new Map();
     for (const call of toolCalls) {
-      if (!usage[call.name]) {
-        usage[call.name] = { count: 0, totalDuration: 0, avgDuration: 0, successRate: 0 };
+      const name = String(call.name || 'unknown');
+      if (!usage.has(name)) {
+        usage.set(name, { count: 0, failed: 0, unresolved: 0, timed: 0, totalDuration: 0 });
       }
-      usage[call.name].count++;
-      if (typeof call.duration === 'number' && call.duration >= 0) {
-        usage[call.name].totalDuration += call.duration;
+      const data = usage.get(name);
+      data.count++;
+      if (call.success === false) data.failed++;
+      else if (call.success !== true) data.unresolved++;
+      if (Number.isFinite(call.duration) && call.duration >= 0) {
+        data.timed++;
+        data.totalDuration += call.duration;
       }
     }
-    for (const [name, data] of Object.entries(usage)) {
-      const calls = toolCalls.filter(t => t.name === name);
-      // Only average calls that actually recorded a duration; otherwise a
-      // session with mostly unknown durations (e.g. Claude Code) understates
-      // the average by dividing by the total call count.
-      const timedCalls = calls.filter(t => typeof t.duration === 'number' && t.duration >= 0);
-      data.avgDuration = timedCalls.length > 0
-        ? timedCalls.reduce((sum, call) => sum + call.duration, 0) / timedCalls.length
-        : 0;
-      const successes = calls.filter(t => t.success).length;
-      data.successRate = calls.length > 0 ? (successes / calls.length) * 100 : 0;
+    for (const data of usage.values()) {
+      const resolved = data.count - data.unresolved;
+      data.avgDuration = data.timed ? data.totalDuration / data.timed : 0;
+      data.successRate = resolved ? ((resolved - data.failed) / resolved) * 100 : null;
     }
-    return usage;
+    return Object.fromEntries(usage);
   }
 
   /**
@@ -117,10 +114,10 @@ class SessionAnalyzer {
     }
 
     // Tool failures
-    const toolCalls = parsed.toolCalls;
-    const failedTools = toolCalls.filter(t => !t.success);
-    if (failedTools.length > toolCalls.length * 0.2) {
-      anomalies.push({ type: 'tool_failures', message: `High tool failure rate: ${failedTools.length}/${toolCalls.length}` });
+    const resolved = parsed.toolCalls.filter(t => typeof t.success === 'boolean');
+    const failures = resolved.filter(t => !t.success).length;
+    if (failures > resolved.length * 0.2) {
+      anomalies.push({ type: 'tool_failures', message: `High tool failure rate: ${failures}/${resolved.length} resolved calls` });
     }
 
     return anomalies;

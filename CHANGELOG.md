@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- Preserve cache write breakdowns across matching Claude Code totals and partial updates.
+- Restrict Codex discovery to calendar dates and ignore invalid timestamps when measuring durations.
+
+- Show the latest session only when a valid end time is available. Identify it by agent, session ID and UTC timestamp.
+- Compare each category’s share of tokens and estimated cost in the offline report.
+- Count the latest valid usage fields per Claude response ID. Ignore malformed token counters and guard sums against unsafe values.
+- Match overlapping Claude Code, Codex and Kimi Code results by call ID. Respect explicit OpenCode failures, including zero-duration calls.
+- Report unresolved calls separately. JSON tool usage now includes `failed`, `unresolved` and `timed`. The success rate is `null` when there are no known outcomes. Display elapsed seconds correctly in the terminal.
+- Add `--html <file>` for an offline English/Chinese usage report with aggregate counts, per-agent estimates, token categories and reported tool failures. Refuse to overwrite files.
+- Provide a downloadable offline HTML sample checked against a fresh export in the test suite.
+- Include a synthetic four-agent example and end-to-end checks for filtering, totals and data minimization.
+- Reconcile Codex per-turn usage with cumulative snapshots, and match out-of-order tool results by call ID.
+- Ignore unrelated OpenCode JSON, preserve empty sessions for `--all` and allow filename selection for exports without an ID.
+
 ## [1.0.4] - 2026-11-24
 
 - Honor explicit session directories instead of discovering personal log locations.

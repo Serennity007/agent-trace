@@ -33,6 +33,7 @@ program
   .argument('[directory]', 'Session directory to analyze', '.')
   .option('-s, --session <id>', 'Analyze specific session ID')
   .option('-j, --json', 'Output as JSON')
+  .option('--html <file>', 'Write an offline aggregate report to a new .html file')
   .option('-v, --verbose', 'Show detailed conversation timeline and active periods')
   .option('-a, --agent <type>', 'Agent type (opencode, claude-code, kimi-code, codex)', 'auto')
   .option('--list-agents', 'List supported agents')
@@ -46,6 +47,7 @@ ${chalk.bold('Examples:')}
   $ ${chalk.cyan('agent-trace -a opencode')}             # Analyze OpenCode sessions
   $ ${chalk.cyan('agent-trace -a codex')}                # Analyze Codex sessions
   $ ${chalk.cyan('agent-trace --json')}                  # Output as JSON
+  $ ${chalk.cyan('agent-trace ./logs --html usage.html')} # Write an offline, aggregate-only report
   $ ${chalk.cyan('agent-trace -v')}                      # Show conversation timeline and active periods
   $ ${chalk.cyan('agent-trace -s session-id')}           # Analyze specific session
   $ ${chalk.cyan('agent-trace -n 10')}                   # Show top 10 sessions
@@ -74,6 +76,26 @@ function parseTopCount(raw) {
   return count;
 }
 
+if (opts.html !== undefined) {
+  if (opts.json || opts.verbose || opts.listAgents) {
+    program.error('--html cannot be combined with --json, --verbose or --list-agents');
+  }
+  if (!/\.html?$/i.test(opts.html)) program.error('--html requires a .html or .htm filename');
+}
+
+function writeReport(sessions) {
+  const { renderReport } = require('../src/reporters/html');
+  // Validate and render the whole report before creating a file.
+  const html = renderReport(sessions);
+  try {
+    fs.writeFileSync(opts.html, html, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new Error('Report file already exists. Choose a new filename.');
+    throw error;
+  }
+  console.log('Wrote aggregate report for ' + sessions.length + ' session(s) to ' + opts.html);
+}
+
 if (opts.listAgents) {
   console.log('\nSupported agents:\n');
   for (const [name, info] of Object.entries(AGENTS)) {
@@ -89,7 +111,7 @@ async function main() {
   if (program.args.length && !fs.statSync(path.resolve(program.args[0])).isDirectory()) {
     throw new Error('Session input must be a directory');
   }
-  if (!opts.json) {
+  if (!opts.json && !opts.html) {
     console.log('');
     console.log(chalk.bold.cyan('  🔍 agent-trace — AI Agent Trajectory Analyzer'));
     console.log(chalk.gray('  ─────────────────────────────────────────────────'));
@@ -135,6 +157,7 @@ async function main() {
 
   if (allSessions.length === 0) {
     if (opts.session) throw new Error(`Session not found: ${opts.session}`);
+    if (opts.html) return writeReport([]);
     if (opts.json) { console.log('[]'); return; }
     console.log(chalk.yellow('  No sessions found.'));
     console.log(chalk.gray('  Make sure your AI agent has run at least once.'));
@@ -149,13 +172,14 @@ async function main() {
 
   if (allSessions.length === 0) {
     if (opts.session) throw new Error(`Session not found: ${opts.session}`);
+    if (opts.html) return writeReport([]);
     if (opts.json) { console.log('[]'); return; }
     console.log(chalk.yellow(`  No sessions with content found (${totalFound} empty sessions filtered).`));
     console.log(chalk.gray('  Use --all to show all sessions.'));
     process.exit(0);
   }
 
-  if (!opts.json) {
+  if (!opts.json && !opts.html) {
     console.log(chalk.green(`  ✓ Found ${allSessions.length} session(s) with content (${totalFound} total)`));
     console.log('');
   }
@@ -187,6 +211,11 @@ async function main() {
       console.error(chalk.yellow(`  ⚠️  Error parsing session ${session.id}: ${err.message}`));
       process.exitCode = 1;
     }
+  }
+
+  if (opts.html) {
+    if (process.exitCode) throw new Error('Some sessions failed to parse. Report not written.');
+    return writeReport(parsedSessions);
   }
 
   // Sort by cost descending
@@ -273,16 +302,16 @@ async function main() {
       Reporter.display(top, stats, costBreakdown, toolUsage, anomalies, timeline);
     }
 
-    // Show latest session
-    const latestSession = parsedSessions.reduce((latest, p) => {
-      if (!latest || !latest.endTime) return p;
-      if (!p.endTime) return latest;
-      return p.endTime > latest.endTime ? p : latest;
+    // Cost order is not time order. Never infer recency from a missing timestamp.
+    const latestSession = parsedSessions.reduce((latest, session) => {
+      if (!Number.isFinite(session.endTime?.getTime())) return latest;
+      return !latest || session.endTime > latest.endTime ? session : latest;
     }, null);
 
-    if (latestSession && latestSession.id !== topSessions[0]?.id) {
-      console.log(chalk.bold(`  🕐 Latest Session`));
+    if (latestSession && latestSession !== topSessions[0]) {
+      console.log(chalk.bold('  🕐 Latest Session'));
       console.log(DIVIDER);
+      console.log('  ' + latestSession.agentName + ' · ' + latestSession.id + ' · ' + latestSession.endTime.toISOString());
       const stats = SessionAnalyzer.getStats(latestSession);
       const costBreakdown = SessionAnalyzer.getCostBreakdown(latestSession);
       const toolUsage = SessionAnalyzer.getToolUsage(latestSession.toolCalls);

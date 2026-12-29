@@ -1,12 +1,42 @@
 const fs = require('fs');
 const path = require('path');
 const { estimateCost } = require('../pricing');
+const { validCount, addTokens } = require('./token-counts');
+const { PendingCalls } = require('./pending-calls');
 
-// Older logs report cache creation as a total, newer ones split it per TTL.
-function cacheCreationTokens(value) {
-  if (!value) return 0;
-  if (typeof value === 'number') return value;
-  return (value.ephemeral_5m_input_tokens || 0) + (value.ephemeral_1h_input_tokens || 0);
+// Streaming updates may repeat usage or replace only some counters. Keep the
+// last valid value of each field, including explicit zeroes.
+function updateUsage(snapshot, usage) {
+  if (validCount(usage.input_tokens)) snapshot.input = usage.input_tokens;
+  if (validCount(usage.output_tokens)) snapshot.output = usage.output_tokens;
+  if (validCount(usage.cache_read_input_tokens)) snapshot.cacheRead = usage.cache_read_input_tokens;
+
+  // A total and its TTL breakdown can appear together. Never add them twice.
+  const creation = usage.cache_creation_input_tokens;
+  for (const split of [creation, usage.cache_creation]) {
+    const short = split?.ephemeral_5m_input_tokens;
+    const long = split?.ephemeral_1h_input_tokens;
+    if (!validCount(short) && !validCount(long)) continue;
+    const shortWrite = validCount(short) ? short : snapshot.shortWrite ?? 0;
+    const longWrite = validCount(long) ? long : snapshot.longWrite ?? 0;
+    if (!validCount(shortWrite + longWrite)) continue;
+    // A matching breakdown is useful if a later event updates just one TTL.
+    if (validCount(creation) && creation !== shortWrite + longWrite) continue;
+    snapshot.shortWrite = shortWrite;
+    snapshot.longWrite = longWrite;
+    snapshot.cacheWrite = shortWrite + longWrite;
+    return;
+  }
+  if (validCount(creation) && creation !== snapshot.cacheWrite) {
+    // A changed total without a matching breakdown supersedes both buckets.
+    snapshot.cacheWrite = creation;
+    delete snapshot.shortWrite;
+    delete snapshot.longWrite;
+  }
+}
+
+function addUsage(total, snapshot) {
+  for (const key of Object.keys(total)) addTokens(total, key, snapshot[key]);
 }
 
 // Tool results store their output either as a string or as text blocks.
@@ -97,13 +127,15 @@ class ClaudeCodeParser {
       retries: 0,
     };
 
-    // Claude Code splits one assistant response across several jsonl lines that
-    // share a message id and repeat its usage object; count each id only once.
-    const countedMessageIds = new Set();
+    const usageById = new Map();
 
-    // Tool results are stored in later user messages; index the calls by their
-    // tool_use id so a result can be matched to the call it belongs to.
-    const toolCallsById = new Map();
+    const pendingCalls = new PendingCalls();
+    function resolveTool(result, timestamp) {
+      const isError = result.is_error === true;
+      const error = isError ? toolResultText(result.content) : null;
+      pendingCalls.finish(result.tool_use_id, timestamp, error);
+      if (isError) parsed.errors.push({ message: error, timestamp });
+    }
 
     try {
       const content = fs.readFileSync(filePath, 'utf-8');
@@ -112,7 +144,8 @@ class ClaudeCodeParser {
       for (const line of lines) {
         try {
           const entry = JSON.parse(line);
-          const timestamp = entry.timestamp ? new Date(entry.timestamp) : null;
+          const date = entry.timestamp != null ? new Date(entry.timestamp) : null;
+          const timestamp = date && Number.isFinite(date.getTime()) ? date : null;
 
           // Track timing
           if (timestamp) {
@@ -128,7 +161,7 @@ class ClaudeCodeParser {
               textContent = msg.content;
             } else if (Array.isArray(msg.content)) {
               textContent = msg.content
-                .filter(c => c.type === 'text')
+                .filter(c => c?.type === 'text')
                 .map(c => c.text)
                 .join(' ');
             }
@@ -140,23 +173,10 @@ class ClaudeCodeParser {
               });
             }
 
-            // Tool results in Claude Code logs are content blocks inside user
-            // messages, not top-level entries. Match them by tool_use_id.
+            // Most results arrive as blocks inside a user message.
             if (Array.isArray(msg.content)) {
               for (const block of msg.content) {
-                if (!block || block.type !== 'tool_result') continue;
-                const isError = block.is_error === true;
-                const toolCall = block.tool_use_id ? toolCallsById.get(block.tool_use_id) : null;
-                if (toolCall) {
-                  toolCall.success = !isError;
-                  if (isError) toolCall.error = toolResultText(block.content);
-                }
-                if (isError) {
-                  parsed.errors.push({
-                    message: toolResultText(block.content),
-                    timestamp,
-                  });
-                }
+                if (block?.type === 'tool_result') resolveTool(block, timestamp);
               }
             }
           }
@@ -170,6 +190,7 @@ class ClaudeCodeParser {
               textContent = msg.content;
             } else if (Array.isArray(msg.content)) {
               for (const block of msg.content) {
+                if (!block) continue;
                 if (block.type === 'text') {
                   textContent += block.text;
                 } else if (block.type === 'tool_use') {
@@ -177,23 +198,21 @@ class ClaudeCodeParser {
                     name: block.name || 'unknown',
                     timestamp,
                     duration: null,
-                    success: true,
+                    success: null,
                     error: null,
                     input: block.input ? JSON.stringify(block.input).substring(0, 80) : null,
                   };
                   parsed.toolCalls.push(toolCall);
-                  if (block.id) toolCallsById.set(block.id, toolCall);
+                  pendingCalls.add(block.id, toolCall);
                 }
               }
             }
 
-            // Track tokens from message.usage, once per assistant response
-            if (msg.usage && !(msg.id && countedMessageIds.has(msg.id))) {
-              if (msg.id) countedMessageIds.add(msg.id);
-              parsed.totalTokens.input += msg.usage.input_tokens || 0;
-              parsed.totalTokens.output += msg.usage.output_tokens || 0;
-              parsed.totalTokens.cacheRead += msg.usage.cache_read_input_tokens || 0;
-              parsed.totalTokens.cacheWrite += cacheCreationTokens(msg.usage.cache_creation_input_tokens);
+            if (msg.usage && typeof msg.usage === 'object') {
+              const snapshot = usageById.get(msg.id) || {};
+              updateUsage(snapshot, msg.usage);
+              if (msg.id) usageById.set(msg.id, snapshot);
+              else addUsage(parsed.totalTokens, snapshot);
             }
 
             if (textContent.trim()) {
@@ -205,19 +224,14 @@ class ClaudeCodeParser {
             }
           }
 
-          // Process tool results (errors) - fallback for logs that store them
-          // as top-level entries instead of user message content blocks.
-          if (entry.type === 'tool_result' && entry.message) {
-            const isError = entry.message.is_error || false;
-            if (isError && parsed.toolCalls.length > 0) {
-              const lastTool = parsed.toolCalls[parsed.toolCalls.length - 1];
-              lastTool.success = false;
-              lastTool.error = toolResultText(entry.message.content);
-            }
-          }
-
-          // Track errors
-          if (entry.type === 'error' || (entry.message && entry.message.is_error)) {
+          // Some logs store tool results directly or wrapped in "message".
+          if (entry.type === 'tool_result') {
+            resolveTool({
+              tool_use_id: entry.message?.tool_use_id ?? entry.tool_use_id,
+              is_error: entry.message?.is_error ?? entry.is_error,
+              content: entry.message?.content ?? entry.content,
+            }, timestamp);
+          } else if (entry.type === 'error' || (entry.message && entry.message.is_error)) {
             parsed.errors.push({
               message: entry.message?.content || 'Unknown error',
               timestamp,
@@ -230,6 +244,8 @@ class ClaudeCodeParser {
     } catch (e) {
       // File read error
     }
+
+    for (const snapshot of usageById.values()) addUsage(parsed.totalTokens, snapshot);
 
     // Calculate duration
     if (parsed.startTime && parsed.endTime) {

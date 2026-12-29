@@ -1,6 +1,25 @@
 const fs = require('fs');
 const path = require('path');
 const { estimateCost } = require('../pricing');
+const { validCount, addTokens } = require('./token-counts');
+const { PendingCalls } = require('./pending-calls');
+
+// Each cache bucket is a subset of the input count. Normalize each event
+// separately because older and newer logs use different cache field names.
+function tokenBuckets(usage) {
+  if (!usage || (usage.input_tokens == null && usage.output_tokens == null)) return null;
+
+  const input = usage.input_tokens ?? 0;
+  const output = usage.output_tokens ?? 0;
+  const cacheRead = usage.cached_input_tokens ?? usage.cache_read_input_tokens
+    ?? usage.input_tokens_details?.cached_tokens ?? 0;
+  const cacheWrite = usage.cache_write_input_tokens ?? usage.cache_creation_input_tokens
+    ?? usage.input_tokens_details?.cache_creation_tokens ?? 0;
+  if (![input, output, cacheRead, cacheWrite].every(validCount)
+      || cacheRead + cacheWrite > input) return null;
+
+  return { input: input - cacheRead - cacheWrite, output, cacheRead, cacheWrite };
+}
 
 /**
  * Parse Codex session logs
@@ -21,15 +40,17 @@ class CodexParser {
     const sessions = [];
     for (const basePath of this.sessionPaths) {
       if (!fs.existsSync(basePath)) continue;
-      const years = fs.readdirSync(basePath);
+      // A shared root can also contain project/session/subagents/*.jsonl.
+      const years = fs.readdirSync(basePath).filter(y => /^\d{4}$/.test(y));
       for (const year of years) {
         const yearPath = path.join(basePath, year);
         if (!fs.statSync(yearPath).isDirectory()) continue;
-        const months = fs.readdirSync(yearPath);
+        const months = fs.readdirSync(yearPath).filter(m => /^(0?[1-9]|1[0-2])$/.test(m));
         for (const month of months) {
           const monthPath = path.join(yearPath, month);
           if (!fs.statSync(monthPath).isDirectory()) continue;
-          const days = fs.readdirSync(monthPath);
+          const lastDay = new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate();
+          const days = fs.readdirSync(monthPath).filter(d => /^\d{1,2}$/.test(d) && +d >= 1 && +d <= lastDay);
           for (const day of days) {
             const dayPath = path.join(monthPath, day);
             if (!fs.statSync(dayPath).isDirectory()) continue;
@@ -79,8 +100,7 @@ class CodexParser {
       retries: 0,
     };
 
-    // Codex token_count events are cumulative, track the last one
-    let lastTokenUsage = null;
+    const pendingCalls = new PendingCalls();
 
     try {
       const content = fs.readFileSync(filePath, 'utf-8');
@@ -89,7 +109,8 @@ class CodexParser {
       for (const line of lines) {
         try {
           const entry = JSON.parse(line);
-          const timestamp = entry.timestamp ? new Date(entry.timestamp) : null;
+          const date = entry.timestamp != null ? new Date(entry.timestamp) : null;
+          const timestamp = date && Number.isFinite(date.getTime()) ? date : null;
           const type = entry.type;
           const payload = entry.payload || {};
 
@@ -119,11 +140,17 @@ class CodexParser {
               });
             }
 
-            // Token counts (cumulative - only keep the last one)
+            // A cumulative snapshot already includes this turn. Only add a
+            // per-turn delta until the next valid snapshot replaces the sum.
             if (payload.type === 'token_count' && payload.info) {
-              const usage = payload.info.total_token_usage || payload.info.last_token_usage;
-              if (usage) {
-                lastTokenUsage = usage;
+              const snapshot = tokenBuckets(payload.info.total_token_usage);
+              if (snapshot) {
+                parsed.totalTokens = snapshot;
+              } else {
+                const delta = tokenBuckets(payload.info.last_token_usage);
+                if (delta) {
+                  for (const key of Object.keys(delta)) addTokens(parsed.totalTokens, key, delta[key]);
+                }
               }
             }
           }
@@ -154,26 +181,28 @@ class CodexParser {
               }
             }
 
-            // Tool calls
+            // Codex can run tools concurrently. An output identifies its call
+            // even when a later call was logged before this one finished.
             if (payload.type === 'custom_tool_call' || payload.type === 'function_call') {
-              parsed.toolCalls.push({
+              const call = {
                 name: payload.name || 'unknown',
                 timestamp,
                 duration: null,
-                success: true,
+                success: null,
                 error: null,
                 input: payload.arguments ? String(payload.arguments).substring(0, 80) : null,
-              });
+              };
+              parsed.toolCalls.push(call);
+              pendingCalls.add(payload.call_id, call);
             }
 
-            // Tool results
             if (payload.type === 'custom_tool_call_output' || payload.type === 'function_call_output') {
-              if (parsed.toolCalls.length > 0) {
-                const lastTool = parsed.toolCalls[parsed.toolCalls.length - 1];
-                if (payload.error || payload.is_error) {
-                  lastTool.success = false;
-                  lastTool.error = String(payload.error || 'Tool error').substring(0, 100);
-                }
+              const error = payload.error || payload.is_error || payload.success === false
+                ? String(payload.error || 'Tool error').substring(0, 100) : null;
+              const call = pendingCalls.finish(payload.call_id, timestamp, error);
+              // The common handler below already records non-empty string errors.
+              if (call && error && !(typeof payload.error === 'string' && payload.error)) {
+                parsed.errors.push({ message: error, timestamp });
               }
             }
           }
@@ -191,27 +220,6 @@ class CodexParser {
       }
     } catch (e) {
       // File read error
-    }
-
-    // Use the last cumulative token count (not sum). Codex usage reports
-    // `cached_input_tokens` (and occasionally `cache_write_input_tokens`) as
-    // subsets of `input_tokens`, so split them into their own buckets instead
-    // of pricing cached tokens at the full input rate.
-    if (lastTokenUsage) {
-      const cachedInput = lastTokenUsage.cached_input_tokens
-        || lastTokenUsage.cache_read_input_tokens
-        || lastTokenUsage.input_tokens_details?.cached_tokens
-        || 0;
-      const cacheWrite = lastTokenUsage.cache_write_input_tokens
-        || lastTokenUsage.cache_creation_input_tokens
-        || lastTokenUsage.input_tokens_details?.cache_creation_tokens
-        || 0;
-      const totalInput = lastTokenUsage.input_tokens || 0;
-
-      parsed.totalTokens.cacheRead = cachedInput;
-      parsed.totalTokens.cacheWrite = cacheWrite;
-      parsed.totalTokens.input = Math.max(0, totalInput - cachedInput - cacheWrite);
-      parsed.totalTokens.output = lastTokenUsage.output_tokens || 0;
     }
 
     // Calculate duration

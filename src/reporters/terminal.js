@@ -55,10 +55,13 @@ class Reporter {
       console.log(DIVIDER);
       for (const [name, data] of Object.entries(toolUsage)) {
         const rate = data.successRate;
-        const icon = rate >= 90 ? chalk.green('✓') : rate >= 70 ? chalk.yellow('⚠') : chalk.red('✗');
-        const rateStr = rate >= 90 ? chalk.green(`${rate.toFixed(0)}%`) : rate >= 70 ? chalk.yellow(`${rate.toFixed(0)}%`) : chalk.red(`${rate.toFixed(0)}%`);
-        const bar = this.progressBar(rate, 20);
-        console.log(`  ${icon} ${chalk.bold(name.padEnd(15))} ${bar} ${rateStr}  ${chalk.gray(`(${data.count} calls, avg ${this.formatDurationShort(data.avgDuration / 1000)})`)}`);
+        const color = rate === null ? chalk.gray : rate >= 90 ? chalk.green : rate >= 70 ? chalk.yellow : chalk.red;
+        const icon = color(rate === null ? '?' : rate >= 90 ? '✓' : rate >= 70 ? '⚠' : '✗');
+        const rateStr = color(rate === null ? 'N/A' : `${rate.toFixed(0)}%`);
+        const bar = rate === null ? chalk.gray('·'.repeat(20)) : this.progressBar(rate, 20);
+        const pending = data.unresolved ? `, ${data.unresolved} unresolved` : '';
+        const avg = data.timed === 0 ? '?' : this.formatDurationShort(data.avgDuration);
+        console.log(`  ${icon} ${chalk.bold(name.padEnd(15))} ${bar} ${rateStr}  ${chalk.gray(`(${data.count} calls${pending}, avg ${avg})`)}`);
       }
       console.log('');
     }
@@ -189,7 +192,7 @@ class Reporter {
   }
 
   static formatDurationShort(seconds) {
-    if (!seconds || seconds < 0) return '?';
+    if (!Number.isFinite(seconds) || seconds < 0) return '?';
     if (seconds < 1) return `${(seconds * 1000).toFixed(0)}ms`;
     if (seconds < 60) return `${seconds.toFixed(0)}s`;
     if (seconds < 3600) return `${Math.floor(seconds / 60)}m${Math.floor(seconds % 60)}s`;

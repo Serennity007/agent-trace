@@ -1,244 +1,91 @@
-[English](README.md) | [中文](README.zh.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [Deutsch](README.de.md)
+[English](README.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [Français](README.fr.md) · [Español](README.es.md) · [العربية](README.ar.md) · [한국어](README.ko.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Deutsch](README.de.md)
 
-<div align="center">
+# Agent Trace
 
-<img src=".banner.svg" width="100%" alt="banner">
+在本机比较 **Codex、Claude Code、Kimi Code 和 OpenCode** 的 Token 用量、估算费用和工具调用失败情况。可以直接看终端摘要、导出 JSON 供脚本分析，或生成中英文离线 HTML 报告。无需 API 密钥。
 
-</div>
+[首次运行](docs/first-run.md) · [支持的日志](#支持的日志) · [估算费率](src/pricing.js) · [更新记录](CHANGELOG.md) · [MIT 许可证](LICENSE)
 
-# 🔍 Agent Trace
+## 体验离线报告
 
-<div align="center">
+**哪类 Token 花费最多？** 在下面的六个合成会话中，输出占 Token 总量的 **6.6%**，占估算费用的 **40.8%**。缓存读取占用量的 67.4%，费用占比为 23.0%。对照两条色带中相同颜色的长度，就能看出用量与费用的差异。
 
-**你的 Agent 到底在背着你干什么？追踪成本、Token、工具健康、每一条对话。**
+![六个合成会话的 Token 构成、费用占比和各智能体的估算费用](docs/report-zh.png)
 
-[![npm](https://img.shields.io/npm/v/@liangzhengtao/agent-trace.svg)](https://www.npmjs.com/package/@liangzhengtao/agent-trace)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+**[下载离线样例](https://github.com/Serennity007/agent-trace/raw/refs/heads/main/docs/synthetic-report.html)** · [查看 HTML 源码](docs/synthetic-report.html) · [查看六份合成日志](examples/report-demo)
 
-</div>
+下载后用浏览器打开，点击右上角“中文”，再选择 **OpenCode**，就能看到一次工具调用失败。查看样例无需安装软件、登录账号或提供个人日志。
 
-<div align="center">
-<img src="https://raw.githubusercontent.com/Serennity007/agent-trace/main/.github/demo.svg" width="100%" alt="demo">
-</div>
+### 生成同一份报告
 
----
+需要 Git、Node.js 18 或更高版本和 npm。以下命令运行仓库源码，npm 发布版的功能可能有所不同。
 
-## 问题
-
-你的 AI 编程 Agent 跑了好几个小时。它调用工具、烧 Token、不断重试。但你完全不知道：
-
-- 到底花了多少钱
-- 哪些工具一直在失败
-- 为什么重试了 15 次
-- 是模型不行还是工具在抽风
-- 每条对话花了多久
-
-## 解决方案
-
-```bash
-npx @liangzhengtao/agent-trace
+```sh
+git clone https://github.com/Serennity007/agent-trace.git
+cd agent-trace
+npm ci --ignore-scripts
+node bin/cli.js examples/report-demo --html report.html
 ```
 
-一条命令，无需 API Key，无需云服务，全部本地运行。
+打开 `report.html` 后，可筛选智能体或打印当前视图。底部图表始终保留本次导出的全部智能体，方便比较。每次导出请使用新文件名。安装依赖可能需要联网，运行样例只读取随附的合成日志，打开报告无需联网。
 
----
+## 核对样例结果
 
-## 快速开始
+在上一步的源码目录中运行以下命令。
 
-```bash
-# 安装
-npm install -g @liangzhengtao/agent-trace
-
-# 自动检测并分析所有会话
-agent-trace
-
-# 分析 Kimi Code 会话
-agent-trace -a kimi-code
-
-# 分析 Claude Code 会话
-agent-trace -a claude-code
-
-# 显示花费最高的 10 个会话
-agent-trace -n 10
-
-# 输出 JSON 格式
-agent-trace --json
+```sh
+node bin/cli.js examples/report-demo --top 3
+node bin/cli.js examples/report-demo -a opencode --json
+node bin/cli.js examples/report-demo -a codex -s codex-1 --html one-session.html
 ```
 
-## 输出示例
+| 核对项 | 预期结果 |
+| --- | --- |
+| 终端汇总 | 6 个会话、11 条消息、15 次工具调用、1,233,900 个 Token，估算总费用 2.4181 美元 |
+| 估算费用最高的会话 | `codex-2`，292,800 个 Token，估算费用 0.6339 美元 |
+| OpenCode 的 JSON 输出 | `synthetic-open` 共调用 3 次工具，其中 `test` 失败 1 次，可查看 `toolUsage.test.failed` |
+| 筛选后的 HTML | 仅有 `codex-1`，195,200 个 Token，估算费用 0.4226 美元 |
 
-### 汇总视图（多个会话）
+## 支持的日志
 
-```
-  📊 汇总
-  ─────────────────────────────────────────────────────
-  会话数:        64
-  总花费:        $4681.95
-  总 Token:      2,323,222,286
-  总消息数:      3256
-  总工具调用:    11570
-  总时长:        1593小时49分
+把 `examples/report-demo` 替换为保留下表目录结构的日志根目录。指定目录后，只在该目录下查找会话。省略目录时，程序会自动查找用户主目录中的默认位置。
 
-  💰 花费最高的 5 个会话
-  ─────────────────────────────────────────────────────
-  排名  会话ID                               花费      Token     消息数
-  ────  ─────────────────────────────────  ────────  ────────  ────────
-     1  session_37ce506c-ecbd-4ac9-8151   $1517.15  757,285,306      1177
-     2  session_bd1b6c0e-a4cc-402c-8c1e   $1210.12  596,458,795       508
-     3  session_daecc013-3b5b-44a8-9c19   $1080.48  538,333,781       489
-```
+| 智能体参数 | 默认根目录 | 根目录内的文件结构 |
+| --- | --- | --- |
+| `-a codex` | `~/.codex/sessions/` | `年/月/日/*.jsonl` |
+| `-a claude-code` | `~/.claude/projects/` | `项目/*.jsonl` |
+| `-a kimi-code` | `~/.kimi-code/sessions/` | `工作区/会话/state.json` 和 `工作区/会话/agents/*/wire.jsonl` |
+| `-a opencode` | `~/.local/share/opencode/` 或 `~/.opencode/sessions/` | 1.2 之前的 `storage/{session,message,part}/` 目录树，或含 `messages`、`turns` 数组之一的单层 JSON 文件 |
 
-### 会话详情
+检测到 OpenCode 的 SQLite 数据库 `opencode.db` 时，程序会发出警告，只统计可读取的 JSON。若预期有会话却得到空结果，请先核对根目录和文件格式。
 
-```
-  🔍 Agent 轨迹报告
-  ─────────────────────────────────────────────────────
+## 选择输出方式
 
-  📊 会话概览
-  ─────────────────────────────────────────────────────
-  持续时间: 45分23秒
-  消息数: 127 (用户: 32, AI: 64, 工具: 31)
-  工具调用: 89 次 (12 个不同工具)
-  错误数: 3
-  重试数: 2
+| 需求 | 用法 |
+| --- | --- |
+| 查看估算费用排名 | `-n, --top <数量>` 只控制终端的排名条数，默认 5 条 |
+| 定位具体会话 | `-s, --session <ID>` 选择会话，可用 `-a, --agent <名称>` 指定解析器 |
+| 检查对话和时间线 | `-v, --verbose` 展示对话预览及活跃时段，与 JSON 同用时会增加时间线 |
+| 供脚本处理 | `-j, --json` 在单会话时输出对象，多会话时输出数组，无会话时输出 `[]`。诊断信息写入标准错误流 |
+| 保存汇总报告 | `--html <文件名>` 新建 `.html` 或 `.htm` 文件。请与 JSON、详细输出和智能体列表选项分开使用 |
+| 保留空会话 | `--all` |
+| 查看帮助、智能体列表及版本 | `--help`、`--list-agents`、`--version` |
 
-  💰 成本分析
-  ─────────────────────────────────────────────────────
-  输入 Token:  245,891  ($0.0738)
-  输出 Token: 89,234  ($0.1339)
-  总 Token:    335,125
-  预估成本:    $0.2076
+要使用 [npm 发布版](https://www.npmjs.com/package/@liangzhengtao/agent-trace)，可先运行 `npx @liangzhengtao/agent-trace --help` 核对可用参数。上面的示例直接运行本地源码。
 
-  🔧 工具健康度
-  ─────────────────────────────────────────────────────
-  ✓ Read            ████████████████████ 100%  (45 次, 平均 120ms)
-  ✓ Write           ████████████████████ 100%  (23 次, 平均 85ms)
-  ⚠ Bash            ███████████████░░░░░  75%  (12 次, 平均 2s)
-  ✗ Browser         ████████░░░░░░░░░░░░  44%  (9 次, 平均 5s)
+## 如何理解统计结果
 
-  ⚠️  异常检测
-  ─────────────────────────────────────────────────────
-  → 工具失败率高: 18/89
-  → 预估成本高: $5.23
+- **费用**按智能体的[内置美元费率](src/pricing.js)估算，与具体模型的价格和实际账单可能有差异。Claude Code 的同一回复分段写入时，程序按回复 ID 合并用量记录。参见[原问题排查](https://gist.github.com/Serennity007/f9db445d4b6b2d913a5b7a64b8fe68bc)和[当前统计规则](docs/first-run.md)。
+- **工具调用**分开统计明确失败和未匹配到结果的调用。成功率只计入结果已知的调用。所有结果都未知时，JSON 返回 `null`。平均耗时仅统计有计时记录的调用，单位为秒。
+- **分享前**请检查报告内容。HTML 保留智能体名称、汇总计数和估算费用。JSON 与终端输出可能包含会话 ID 和工具名。详细模式还可能展示对话片段。
 
-  ⏱️  活跃时段
-  ─────────────────────────────────────────────────────
-  09:15:23 → 09:47:56 (32分33秒, 45条消息)
-  10:02:11 → 10:31:44 (29分33秒, 52条消息)
+## 测试与贡献
 
-  💬 对话记录
-  ─────────────────────────────────────────────────────
-  [你] 修复认证 bug...                                 10:31:12
-  [AI] 我来检查一下 auth 中间件...                     10:31:14 (+2秒)
-  [你] token 验证那块呢?                               10:31:30 (+16秒)
-  [AI] 修好了。问题在于...                              10:31:44 (+14秒)
+```sh
+npm test
+node --test test/report.test.cjs
 ```
 
----
+第一条命令运行完整测试。第二条只运行[离线报告测试](test/report.test.cjs)，检查筛选、费用汇总、空输入、隐私和防覆盖行为。在持续集成环境安装依赖后，用随附的合成样例执行这些检查。运行环境没有会话记录时，空结果无法说明实际费用。
 
-## 命令行选项
-
-```
-agent-trace [选项] [目录]
-
-选项:
-  -s, --session <id>   分析指定会话
-  -j, --json           输出 JSON 格式
-  -v, --verbose        显示详细时间线
-  -a, --agent <type>   Agent 类型 (opencode, kimi-code, claude-code, codex)
-  -n, --top <count>    显示花费最高的 N 个会话 (默认: 5)
-  --all                显示所有会话 (包括空会话)
-  --list-agents        列出支持的 Agent
-  -h, --help           显示帮助
-  -V, --version        显示版本
-```
-
-## 支持的 Agent
-
-| Agent | 状态 | 配置路径 |
-|-------|------|---------|
-| **OpenCode** | ✅ 已支持 | `~/.local/share/opencode/storage/` (pre-1.2 JSON tree) · `~/.opencode/sessions/` (legacy flat JSON) |
-| **Claude Code** | ✅ 已支持 | `~/.claude/projects/` |
-| **Kimi Code** | ✅ 已支持 | `~/.kimi-code/sessions/` |
-| **Codex** | ✅ 已支持 | `~/.codex/sessions/` |
-| **Cursor** | 🔜 即将支持 | — |
-| **Windsurf** | 🔜 即将支持 | — |
-| **Cline** | 🔜 即将支持 | — |
-| **Continue** | 🔜 即将支持 | — |
-
-> **OpenCode 存储位置：** agent-trace 读取 pre-1.2 JSON 目录树
-> （`~/.local/share/opencode/storage/{session,message,part}/`）以及旧的扁平文件
-> `~/.opencode/sessions/*.json`。OpenCode 1.2+ 将会话存入 SQLite
-> （`~/.local/share/opencode/opencode.db`）。该数据库只会被检测、不会被读取：
-> CLI 会向 stderr 输出警告并继续执行。如需分析这些会话，请使用 JSON 目录树导出。
-
-### 自动检测
-
-默认情况下，agent-trace 会扫描所有已知路径并自动检测你使用的 Agent：
-
-```bash
-agent-trace  # 自动检测并分析所有会话
-```
-
-### 指定 Agent
-
-```bash
-agent-trace -a claude-code   # 只分析 Claude Code
-agent-trace -a kimi-code     # 只分析 Kimi Code
-agent-trace -a opencode      # 只分析 OpenCode
-agent-trace -a codex         # 只分析 Codex
-```
-
-## CI 集成
-
-```yaml
-# GitHub Actions - 检查 Agent 花费
-- name: Check agent costs
-  run: |
-    npx @liangzhengtao/agent-trace --json > trace.json
-    COST=$(jq 'if type == "array" then ([.[].costBreakdown.total.cost] | add // 0) else (.costBreakdown.total.cost // 0) end' trace.json)
-    if (( $(echo "$COST > 10" | bc -l) )); then
-      echo "Agent 花费过高: $COST"
-      exit 1
-    fi
-```
-
----
-
-## 工作原理
-
-1. **读取本地会话文件** — 不发网络请求，不调 API
-2. **解析消息历史** — 提取角色、Token、时间戳
-3. **分析工具调用** — 追踪成功/失败率
-4. **计算成本** — 基于标准 API 定价
-5. **检测异常** — 高重试、高失败率、高成本
-6. **生成报告** — 终端输出或 JSON
-
-### 为什么 Token 统计可能与 `/cost` 不同
-
-Claude Code 可能把一次 assistant 响应写成多行 JSONL：它们共享同一个 `message.id`，并重复携带同一个 `usage` 对象。如果按行累加 usage，带工具调用的会话就会被重复计数。v1.0.4 改为每个 message id 只统计一次，并把缓存读/写 Token 单独分桶计价。完整排查、可复现的四行 fixture（旧版 `2500/500` vs 修复后 `1500/300`）和修复方法写在[这篇公开笔记](https://gist.github.com/Serennity007/f9db445d4b6b2d913a5b7a64b8fe68bc)。
-
-## 隐私
-
-- ✅ 100% 本地运行 — 数据不会离开你的电脑
-- ✅ 只读模式 — 不修改任何会话文件
-- ✅ 不需要 API Key — 不依赖外部服务
-- ✅ 无追踪 — 没有分析、没有遥测
-
----
-
-## 贡献
-
-参见 [CONTRIBUTING.md](CONTRIBUTING.md)。
-
-## 许可证
-
-[MIT](LICENSE)
-
----
-
-## English Version
-
-[README.md](README.md)
-
-[First run with synthetic logs / 合成日志首次运行](docs/first-run.md) · [Unreleased source fixes / 源码变更](CHANGELOG.md)
+[持续集成配置](.github/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md) · [报告安全问题](SECURITY.md)
