@@ -8,6 +8,8 @@
 
 # 🔍 Agent Trace
 
+**[Demo auf Englisch oder Chinesisch öffnen](https://serennity007.github.io/Serennity007-portfolio/agent-trace.html)** · [HTML](docs/synthetic-report.html) · [JSON](examples/report-demo/open.json)
+
 <div align="center">
 
 **Was macht Ihr KI-Agent wirklich? Verfolgen Sie Kosten, Token, Tool-Zustand und jedes Gespräch.**

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add a bilingual browser demo based on six synthetic sessions. Show the success count and denominator in each report, excluding unresolved calls.
+- Sort Kimi Code messages across agent streams, ignore invalid dates and preserve epoch zero. Resolve tool calls within their original agent stream.
+- Clarify that omitting the directory searches the supported home locations. Use an explicit directory to limit discovery.
+
 - Preserve cache write breakdowns across matching Claude Code totals and partial updates.
 - Restrict Codex discovery to calendar dates and ignore invalid timestamps when measuring durations.
 

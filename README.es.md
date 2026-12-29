@@ -8,6 +8,8 @@
 
 # 🔍 Agent Trace
 
+**[Probar la demo en inglés o chino](https://serennity007.github.io/Serennity007-portfolio/agent-trace.html)** · [HTML](docs/synthetic-report.html) · [JSON](examples/report-demo/open.json)
+
 <div align="center">
 
 **¿Qué está haciendo realmente tu agente de IA? Rastrea costos, tokens, salud de herramientas y cada conversación.**

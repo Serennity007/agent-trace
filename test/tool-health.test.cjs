@@ -96,6 +96,68 @@ test('Kimi matches concurrent tool calls by ID within each agent, ignoring ambig
   assert.equal(parsed.errors.length, 1);
 });
 
+test('Kimi orders valid state dates before missing dates and preserves epoch zero', t => {
+  const { dir, write } = fixture(t);
+  write('workspace/undated/state.json', [{ createdAt: 'invalid', updatedAt: true }]);
+  write('workspace/epoch/state.json', [{ createdAt: 0, updatedAt: 0 }]);
+  write('workspace/recent/state.json', [{ createdAt: 0, updatedAt: '1970-01-01T00:00:02Z' }]);
+  const parser = new KimiCodeParser();
+  parser.sessionPaths = [dir];
+  const sessions = parser.findSessions().map(s => parser.parseSession(s));
+  assert.deepEqual(sessions.map(s => [s.id, s.startTime, s.endTime, s.duration]), [
+    ['recent', new Date(0), new Date(2000), 2],
+    ['epoch', new Date(0), new Date(0), 0],
+    ['undated', null, null, 0],
+  ]);
+});
+
+test('Kimi merges dated messages from each agent and retains undated messages in source order', t => {
+  const { write, cli } = fixture(t);
+  write('workspace/run/state.json', [{ createdAt: 'bad date', updatedAt: 'invalid' }]);
+  write('workspace/run/agents/main/wire.jsonl', [
+    { type: 'turn.prompt', time: 'invalid', input: 'unknown main' },
+    { type: 'turn.prompt', time: 0, input: 'start' },
+    { type: 'turn.response', time: 2000, output: 'main' },
+    { type: 'turn.response', time: 5000, output: 'end' },
+  ]);
+  write('workspace/run/agents/secondary/wire.jsonl', [
+    { type: 'turn.prompt', input: 'unknown secondary' },
+    { type: 'turn.prompt', time: '1970-01-01T00:00:01Z', input: 'secondary' },
+    { type: 'turn.response', time: 2000, output: 'same time' },
+  ]);
+  const report = JSON.parse(cli('-a', 'kimi-code', '--json', '-v'));
+  assert.equal(report.stats.duration, 5);
+  assert.deepEqual(report.timeline.map(m => m.contentPreview),
+    ['start', 'secondary', 'main', 'same time', 'end', 'unknown main', 'unknown secondary']);
+  assert.deepEqual(report.timeline.map(m => m.duration), [1, 1, 0, 3, null, null, null]);
+  assert.equal(report.timeline[0].timestamp, '1970-01-01T00:00:00.000Z');
+  assert.deepEqual(report.timeline.slice(-2).map(m => m.timestamp), [null, null]);
+  assert.doesNotMatch(cli('-a', 'kimi-code', '-v'), /NaN|Invalid Date|\+\?/);
+});
+
+test('Kimi retains epoch zero, keeps unknown times null and matches reused IDs per agent', t => {
+  const { dir, write } = fixture(t);
+  const event = (time, type, name) => ({
+    type: 'context.append_loop_event', time, event: { type, name, toolCallId: 'shared' },
+  });
+  write('agents/main/wire.jsonl', [
+    event(0, 'tool.call', 'read'),
+    event(0, 'tool.result'),
+    event(null, 'tool.call', 'pending'),
+  ]);
+  write('agents/secondary/wire.jsonl', [
+    event(1000, 'tool.result'),
+    event('invalid', 'tool.call', 'test'),
+    event(3000, 'tool.result'),
+  ]);
+  const parsed = new KimiCodeParser().parseSession({ id: 'fake', path: dir });
+  assert.equal(parsed.startTime.getTime(), 0);
+  assert.equal(parsed.duration, 3);
+  assert.deepEqual(parsed.toolCalls.map(c => [c.name, c.timestamp, c.success, c.duration]), [
+    ['read', new Date(0), true, 0], ['pending', null, null, null], ['test', null, true, null],
+  ]);
+});
+
 test('malformed Kimi counters never turn the cost into a concatenated string', t => {
   const { dir, write } = fixture(t);
   write('agents/main/wire.jsonl', [
