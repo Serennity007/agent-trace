@@ -172,18 +172,52 @@ test('offline totals and output stay identical when log discovery order changes'
   }
 });
 
-test('public demo uses the checked-in sample even when the working directory changes', t => {
+function buildPublicDemo(t) {
   const { dir } = setup(t);
   const result = spawnSync(process.execPath, [path.join(root, 'scripts/portfolio-demo.cjs')], {
     cwd: dir, encoding: 'utf8', env: { ...process.env, HOME: dir, USERPROFILE: dir },
   });
   assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+}
+
+test('public demo uses the checked-in sample even when the working directory changes', t => {
+  const html = buildPublicDemo(t);
   const sample = fs.readFileSync(path.join(root, 'docs/synthetic-report.html'), 'utf8');
   const panels = html => html.slice(html.indexOf('<div class="views">'), html.indexOf('<footer>'));
   assert.ok(panels(sample).includes('14 of 15 known outcomes succeeded'));
-  assert.equal(panels(result.stdout), panels(sample));
-  assert.match(result.stdout, /href="agent-trace-sample.html" download="agent-trace-sample.html"/);
-  assert.match(result.stdout, /Six synthetic sessions.*六个合成会话/);
-  assert.doesNotMatch(result.stdout, /<script|<iframe|<form|Synthetic request|Synthetic failure/i);
-  assert.doesNotMatch(sample, /https?:|<nav|<aside|<details/i);
+  assert.equal(panels(html), panels(sample));
+  assert.match(html, /href="agent-trace-sample.html" download="agent-trace-sample.html"/);
+  assert.match(html, /Six synthetic sessions.*六个合成会话/);
+  assert.doesNotMatch(html, /<script|<iframe|<form|Synthetic request|Synthetic failure/i);
+  assert.doesNotMatch(sample, /https?:|<nav|<aside|<details|<script|href=|Serennity007/i);
+});
+
+test('public guidance distinguishes the aggregate from OpenCode and uses the sample rates', t => {
+  const html = buildPublicDemo(t);
+  assert.match(html, /In All agents,.*6\.6%.*40\.8%.*全部智能体.*6\.6%.*40\.8%/);
+  assert.match(html, /For OpenCode alone,.*8\.1%.*50\.5%.*单看 OpenCode.*8\.1%.*50\.5%/);
+  assert.match(html, /main:has\(#pick-4:checked\) \.opencode-tip \{display:block\}/);
+  assert.ok(html.includes('for="pick-4">OpenCode</label>'));
+  const open = html.split('id="view-4"')[1].split('</section>')[0];
+  assert.match(open, /10,200<\/td>\s*<td>8\.1%<\/td><td>\$0\.1530<\/td>\s*<td>50\.5%<\/td>/);
+  assert.match(open, /2 of 3 known outcomes succeeded/);
+  const { output, cacheRead } = require('../src/pricing').getPricing('opencode');
+  assert.ok(html.includes('$' + output + ' per million output tokens'));
+  assert.ok(html.includes('$' + cacheRead.toFixed(2) + ' per million cache reads'));
+  assert.ok(html.includes('/examples/report-demo/open.json'));
+});
+
+test('only the public page offers bilingual author and experiment links with sharing metadata', t => {
+  const html = buildPublicDemo(t);
+  assert.ok(html.includes('href="https://github.com/Serennity007"'));
+  assert.match(html, /Follow Serennity007.*关注 Serennity007/);
+  for (const [locale, query] of [['zh-CN', 'zh'], ['en', 'en']]) {
+    assert.ok(html.includes(`lang="${locale}" href="rank-lab.html?lang=${query}#3"`));
+  }
+  for (const name of ['og:title', 'og:description', 'og:url', 'og:type']) {
+    assert.ok(html.includes(`property="${name}" content="`));
+  }
+  assert.ok(html.includes('name="description"'));
+  assert.ok(html.includes('rel="canonical" href="https://serennity007.github.io/Serennity007-portfolio/agent-trace.html"'));
 });
