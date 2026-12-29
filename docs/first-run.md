@@ -2,14 +2,16 @@
 
 [English guide](../README.md) · [中文指南](../README.zh.md) · [Synthetic logs / 合成日志](../examples/report-demo)
 
-## 1. Get the preview / 获取预览版
+[Download the sample / 下载离线样例](https://github.com/Serennity007/agent-trace/raw/refs/heads/main/docs/synthetic-report.html) · [HTML source / HTML 源码](synthetic-report.html)
 
-Use Git, Node.js 18+ and npm. The report preview lives on `feature/offline-usage-report`. A default clone of `main` or the published package may lack `--html`. If you already have this source tree, start at `npm ci`. Installation may require network access. All examples below use synthetic logs.
+## 1. Run from source / 从源码运行
 
-需要 Git、Node.js 18 或更高版本及 npm。以下命令指定了报告预览分支，默认的 `main` 分支或 npm 发布版可能没有 `--html` 参数。如已有这份源码，从 `npm ci` 开始。安装依赖可能需要联网，以下样例均使用合成日志。
+Use Git, Node.js 18+ and npm. The npm package may lack `--html`. If you already have the source, start at `npm ci`. Installation may require network access. All examples below use synthetic logs.
+
+需要 Git、Node.js 18 或更高版本及 npm。npm 发布版可能没有 `--html` 参数。如已有这份源码，从 `npm ci` 开始。安装依赖可能需要联网，以下样例均使用合成日志。
 
 ```sh
-git clone --branch feature/offline-usage-report --single-branch https://github.com/Serennity007/agent-trace.git
+git clone https://github.com/Serennity007/agent-trace.git
 cd agent-trace
 npm ci --ignore-scripts
 node bin/cli.js examples/session-demo -a opencode --json
@@ -18,8 +20,6 @@ node bin/cli.js examples/session-demo -a opencode --json
 Check for a single JSON object with `session` set to `synthetic-demo`, 100 input tokens, 50 output tokens and one `read_file` call.
 
 应输出一个 JSON 对象。会话 ID 为 `synthetic-demo`，输入 100 个 Token，输出 50 个 Token，调用 `read_file` 一次。
-
-If your copy lacks the example, the [verified revision](https://github.com/Serennity007/agent-trace/tree/d31231e192fb520a78c3303ed6280c523dfb4c66) includes both fixtures and the report command. / 若当前代码中没有样例，可从[已验证版本](https://github.com/Serennity007/agent-trace/tree/d31231e192fb520a78c3303ed6280c523dfb4c66)获取两组合成日志和报告功能。
 
 ## 2. Compare two exports / 对比两份报告
 
@@ -55,3 +55,9 @@ Look for `toolUsage.test.failed` equal to 1. In the [source fixture](../examples
 - JSON returns one object for one session, an array for many, or `[]` for none. Diagnostics go to stderr. Invalid directories and missing `-s` selections fail. `--top` only changes terminal rankings. / JSON 在单会话时返回对象，多会话时返回数组，无会话时返回 `[]`。诊断信息写入标准错误流。目录无效或找不到指定会话时，命令以非零状态退出。`--top` 只影响终端排名。
 - Claude Code keeps the latest valid value of each usage field per response ID. Codex cumulative snapshots replace earlier estimates. Repeated increments without IDs can overstate usage. Invalid counters are ignored and can lead to underestimates. / Claude Code 按回复 ID 保留各字段最后一次有效值。Codex 的有效累计快照会替换此前估计。缺少标识的重复增量可能高估用量，忽略无效计数可能低估用量。
 - Tool success rates use known outcomes. `count` includes all calls, `failed` counts explicit failures and `unresolved` counts unknown outcomes. If none are known, `successRate` is `null`. Only `timed` calls contribute to the average in seconds, including measured zeroes. Legacy flat OpenCode entries with no status or error default to success. / 工具成功率只计入已知结果。`count` 为总次数，`failed` 为明确失败次数，`unresolved` 为未知次数。结果全部未知时，`successRate` 为 `null`。只有已计时的调用（`timed`）才参与平均耗时计算，单位为秒，实测零秒也计入。旧版单层 OpenCode 日志中，缺少状态且无报错的调用默认视为成功。
+
+## Updating the sample / 更新样例
+
+If the report layout, rates or fixtures change, generate a fresh file with the full `examples/report-demo` command above. Review it, replace `docs/synthetic-report.html` with that file and run `npm test`. Use only the bundled fixtures.
+
+修改报告布局、费率或样例后，按上面的完整导出命令重新生成文件。检查后用它替换 `docs/synthetic-report.html`，再运行 `npm test`。示例文件只使用仓库自带的合成日志。

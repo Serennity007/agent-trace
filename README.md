@@ -12,10 +12,16 @@ Compare token usage, estimated cost and tool failures across **Codex, Claude Cod
 
 ![Six synthetic sessions with token and cost shares by category and estimated cost by agent](docs/report-en.png)
 
-Use Node.js 18+ and npm. The example uses the report branch because `--html` is a source preview. A plain clone of `main` or an npm install may lack this feature. [View the exact demo revision](https://github.com/Serennity007/agent-trace/tree/d31231e192fb520a78c3303ed6280c523dfb4c66).
+**[Download the offline sample](https://github.com/Serennity007/agent-trace/raw/refs/heads/main/docs/synthetic-report.html)** · [View the HTML source](docs/synthetic-report.html) · [Inspect the six logs](examples/report-demo)
+
+Open the downloaded file locally. Try selecting **OpenCode** to find the one reported failure. This sample needs no installation, account or personal logs.
+
+### Generate the same report
+
+Use Git, Node.js 18+ and npm. These commands run the repository version, which may have features the npm package lacks.
 
 ```sh
-git clone --branch feature/offline-usage-report --single-branch https://github.com/Serennity007/agent-trace.git
+git clone https://github.com/Serennity007/agent-trace.git
 cd agent-trace
 npm ci --ignore-scripts
 node bin/cli.js examples/report-demo --html report.html
@@ -65,7 +71,7 @@ OpenCode SQLite databases (`opencode.db`) trigger a warning. Only JSON exports c
 | Include empty sessions | `--all` |
 | Check available options | `--help`, `--list-agents`, `--version` |
 
-For the [published CLI](https://www.npmjs.com/package/@liangzhengtao/agent-trace), check the installed version's flags with `npx @liangzhengtao/agent-trace --help`. The preview commands above run the local checkout.
+For the [published CLI](https://www.npmjs.com/package/@liangzhengtao/agent-trace), check the installed version's flags with `npx @liangzhengtao/agent-trace --help`. The examples above run the local checkout.
 
 ## Interpreting a report
 

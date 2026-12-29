@@ -13,12 +13,6 @@ function updateUsage(snapshot, usage) {
 
   // A total and its TTL breakdown can appear together. Never add them twice.
   const creation = usage.cache_creation_input_tokens;
-  if (validCount(creation)) {
-    snapshot.cacheWrite = creation;
-    delete snapshot.shortWrite;
-    delete snapshot.longWrite;
-    return;
-  }
   for (const split of [creation, usage.cache_creation]) {
     const short = split?.ephemeral_5m_input_tokens;
     const long = split?.ephemeral_1h_input_tokens;
@@ -26,10 +20,18 @@ function updateUsage(snapshot, usage) {
     const shortWrite = validCount(short) ? short : snapshot.shortWrite ?? 0;
     const longWrite = validCount(long) ? long : snapshot.longWrite ?? 0;
     if (!validCount(shortWrite + longWrite)) continue;
+    // A matching breakdown is useful if a later event updates just one TTL.
+    if (validCount(creation) && creation !== shortWrite + longWrite) continue;
     snapshot.shortWrite = shortWrite;
     snapshot.longWrite = longWrite;
     snapshot.cacheWrite = shortWrite + longWrite;
     return;
+  }
+  if (validCount(creation) && creation !== snapshot.cacheWrite) {
+    // A changed total without a matching breakdown supersedes both buckets.
+    snapshot.cacheWrite = creation;
+    delete snapshot.shortWrite;
+    delete snapshot.longWrite;
   }
 }
 

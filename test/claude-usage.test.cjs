@@ -66,6 +66,29 @@ test('prefers an explicit write total over split TTLs and accepts both split for
   assert.equal(parsed.totalTokens.cacheWrite, 75 + 20 + 42 + 5);
 });
 
+test('retains a consistent cache breakdown across total and partial usage updates', () => {
+  const split = { ephemeral_5m_input_tokens: 60, ephemeral_1h_input_tokens: 15 };
+  const parsed = parse(
+    assistant('a', { cache_creation_input_tokens: 75, cache_creation: split }),
+    assistant('a', { cache_creation: { ephemeral_1h_input_tokens: 18 } }),
+    assistant('b', { cache_creation: split }),
+    assistant('b', { cache_creation_input_tokens: 75 }),
+    assistant('b', { cache_creation: { ephemeral_5m_input_tokens: 0 } }),
+  );
+  assert.equal(parsed.totalTokens.cacheWrite, 78 + 15);
+});
+
+test('a conflicting cache total invalidates old TTLs, including after a reset', () => {
+  const split = { ephemeral_5m_input_tokens: 60, ephemeral_1h_input_tokens: 15 };
+  const parsed = parse(
+    assistant('a', { cache_creation: split }),
+    assistant('a', { cache_creation_input_tokens: 0, cache_creation: split }),
+    assistant('a', { cache_creation: { ephemeral_1h_input_tokens: 7 } }),
+    assistant('b', { cache_creation_input_tokens: 90, cache_creation: split }),
+  );
+  assert.equal(parsed.totalTokens.cacheWrite, 7 + 90);
+});
+
 test('matches wrapped, direct and nested results to concurrent calls and times them independently', () => {
   const parsed = parse(
     assistant('a', {}, [call('one'), call('two'), call('three')], '2026-01-01T00:00:01Z'),

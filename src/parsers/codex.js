@@ -40,15 +40,17 @@ class CodexParser {
     const sessions = [];
     for (const basePath of this.sessionPaths) {
       if (!fs.existsSync(basePath)) continue;
-      const years = fs.readdirSync(basePath);
+      // A shared root can also contain project/session/subagents/*.jsonl.
+      const years = fs.readdirSync(basePath).filter(y => /^\d{4}$/.test(y));
       for (const year of years) {
         const yearPath = path.join(basePath, year);
         if (!fs.statSync(yearPath).isDirectory()) continue;
-        const months = fs.readdirSync(yearPath);
+        const months = fs.readdirSync(yearPath).filter(m => /^(0?[1-9]|1[0-2])$/.test(m));
         for (const month of months) {
           const monthPath = path.join(yearPath, month);
           if (!fs.statSync(monthPath).isDirectory()) continue;
-          const days = fs.readdirSync(monthPath);
+          const lastDay = new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate();
+          const days = fs.readdirSync(monthPath).filter(d => /^\d{1,2}$/.test(d) && +d >= 1 && +d <= lastDay);
           for (const day of days) {
             const dayPath = path.join(monthPath, day);
             if (!fs.statSync(dayPath).isDirectory()) continue;
@@ -107,7 +109,8 @@ class CodexParser {
       for (const line of lines) {
         try {
           const entry = JSON.parse(line);
-          const timestamp = entry.timestamp ? new Date(entry.timestamp) : null;
+          const date = entry.timestamp != null ? new Date(entry.timestamp) : null;
+          const timestamp = date && Number.isFinite(date.getTime()) ? date : null;
           const type = entry.type;
           const payload = entry.payload || {};
 

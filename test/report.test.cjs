@@ -86,6 +86,15 @@ test('mixed demo includes every agent, with totals matching the CLI JSON even wi
   assert.doesNotMatch(html, /Synthetic request|synthetic-open|codex-1|example-2|Synthetic failure/);
 });
 
+test('the downloadable sample matches a fresh export of the bundled synthetic logs', t => {
+  const { file, read, run } = setup(t);
+  const result = run(demo, '--html', file);
+  assert.equal(result.status, 0, result.stderr);
+  const sample = fs.readFileSync(path.join(root, 'docs/synthetic-report.html'), 'utf8');
+  const normalize = text => text.replace(/\r\n/g, '\n');
+  assert.equal(normalize(sample), normalize(read()), 'Regenerate the sample following docs/first-run.md');
+});
+
 test('agent and session filters apply before export and output is never overwritten', t => {
   const { file, read, run } = setup(t);
   const result = run(demo, '-a', 'codex', '-s', 'codex-1', '--html', file);

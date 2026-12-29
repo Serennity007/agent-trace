@@ -12,16 +12,22 @@
 
 ![六个合成会话的 Token 构成、费用占比和各智能体的估算费用](docs/report-zh.png)
 
-需要 Node.js 18 或更高版本和 npm。以下命令指定了包含 `--html` 的预览分支。默认的 `main` 分支和 npm 发布版可能还没有这项功能。[查看这份演示对应的源码版本](https://github.com/Serennity007/agent-trace/tree/d31231e192fb520a78c3303ed6280c523dfb4c66)。
+**[下载离线样例](https://github.com/Serennity007/agent-trace/raw/refs/heads/main/docs/synthetic-report.html)** · [查看 HTML 源码](docs/synthetic-report.html) · [查看六份合成日志](examples/report-demo)
+
+下载后用浏览器打开，点击右上角“中文”，再选择 **OpenCode**，就能看到一次工具调用失败。查看样例无需安装软件、登录账号或提供个人日志。
+
+### 生成同一份报告
+
+需要 Git、Node.js 18 或更高版本和 npm。以下命令运行仓库源码，npm 发布版的功能可能有所不同。
 
 ```sh
-git clone --branch feature/offline-usage-report --single-branch https://github.com/Serennity007/agent-trace.git
+git clone https://github.com/Serennity007/agent-trace.git
 cd agent-trace
 npm ci --ignore-scripts
 node bin/cli.js examples/report-demo --html report.html
 ```
 
-用浏览器打开 `report.html`，点击右上角“中文”切换语言。选择智能体即可单独查看统计，也可以打印当前视图。底部图表始终保留本次导出的全部智能体，方便比较。每次导出请使用新文件名。安装依赖可能需要联网，运行样例只读取随附的合成日志，打开报告无需联网。
+打开 `report.html` 后，可筛选智能体或打印当前视图。底部图表始终保留本次导出的全部智能体，方便比较。每次导出请使用新文件名。安装依赖可能需要联网，运行样例只读取随附的合成日志，打开报告无需联网。
 
 ## 核对样例结果
 
@@ -65,7 +71,7 @@ node bin/cli.js examples/report-demo -a codex -s codex-1 --html one-session.html
 | 保留空会话 | `--all` |
 | 查看帮助、智能体列表及版本 | `--help`、`--list-agents`、`--version` |
 
-要使用 [npm 发布版](https://www.npmjs.com/package/@liangzhengtao/agent-trace)，可先运行 `npx @liangzhengtao/agent-trace --help` 核对可用参数。上面的预览命令调用本地源码。
+要使用 [npm 发布版](https://www.npmjs.com/package/@liangzhengtao/agent-trace)，可先运行 `npx @liangzhengtao/agent-trace --help` 核对可用参数。上面的示例直接运行本地源码。
 
 ## 如何理解统计结果
 
