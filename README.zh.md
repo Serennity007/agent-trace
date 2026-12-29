@@ -6,15 +6,17 @@
 
 [首次运行](docs/first-run.md) · [支持的日志](#支持的日志) · [估算费率](src/pricing.js) · [更新记录](CHANGELOG.md) · [MIT 许可证](LICENSE)
 
-## 体验离线报告
+## 动手试一试
+
+**[在线体验](https://serennity007.github.io/Serennity007-portfolio/agent-trace.html)**　无需安装或上传个人日志。页面提供离线 HTML 下载。
 
 **哪类 Token 花费最多？** 在下面的六个合成会话中，输出占 Token 总量的 **6.6%**，占估算费用的 **40.8%**。缓存读取占用量的 67.4%，费用占比为 23.0%。对照两条色带中相同颜色的长度，就能看出用量与费用的差异。
 
 ![六个合成会话的 Token 构成、费用占比和各智能体的估算费用](docs/report-zh.png)
 
-**[下载离线样例](https://github.com/Serennity007/agent-trace/raw/refs/heads/main/docs/synthetic-report.html)** · [查看 HTML 源码](docs/synthetic-report.html) · [查看六份合成日志](examples/report-demo)
+选择 **OpenCode**，3 次工具调用中 2 次成功、1 次失败，成功率为 **66.7%**。换回“全部智能体”，成功率是 **14/15 = 93.3%**。未返回结果的调用不计入分母。
 
-下载后用浏览器打开，点击右上角“中文”，再选择 **OpenCode**，就能看到一次工具调用失败。查看样例无需安装软件、登录账号或提供个人日志。
+[核对失败记录](examples/report-demo/open.json) · [查看全部合成日志](examples/report-demo) · [离线文件源码](docs/synthetic-report.html)
 
 ### 生成同一份报告
 
@@ -89,3 +91,5 @@ node --test test/report.test.cjs
 第一条命令运行完整测试。第二条只运行[离线报告测试](test/report.test.cjs)，检查筛选、费用汇总、空输入、隐私和防覆盖行为。在持续集成环境安装依赖后，用随附的合成样例执行这些检查。运行环境没有会话记录时，空结果无法说明实际费用。
 
 [持续集成配置](.github/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md) · [报告安全问题](SECURITY.md)
+
+**继续探索**　[关注 Serennity007](https://github.com/Serennity007)，查看智能体实验与工具更新。也可以试试 [MurmurBay](https://serennity007.github.io/murmurbay/)，用同一随机种子重放一次传言传播。

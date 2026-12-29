@@ -84,6 +84,13 @@ const t = (en, zh) => `<span lang="en">${en}</span><span lang="zh-CN">${zh}</spa
 const marker = i => `<i class="dot c${i}" aria-hidden="true"></i>`;
 
 function panel(data, index) {
+  // Weight by calls with known outcomes, never by agent or by session.
+  const known = data.calls - data.unresolved;
+  const passed = known - data.failed;
+  const rate = known ? pct(passed, known) + '%' : '—';
+  const outcomes = known
+    ? t(`${num(passed)} of ${num(known)} known outcomes succeeded`, `已知结果 ${num(known)} 次，成功 ${num(passed)} 次`)
+    : t('No known outcomes', '暂无已知结果');
   const metrics = [
     [t('Estimated cost', '估算费用'), money(data.cost), 'USD'],
     ['Tokens', num(data.tokens), t('Includes cache', '包含缓存')],
@@ -103,6 +110,7 @@ function panel(data, index) {
   return `<section class="panel" id="view-${index}" aria-labelledby="label-${index}">
     <div class="metrics">${metrics.map(([label, value, note]) =>
       `<div><div class="caption">${label}</div><strong>${value}</strong><div class="note">${note}</div></div>`).join('')}</div>
+    <div class="outcomes"><span>${t('Tool success', '工具成功率')} <b>${rate}</b></span> ${outcomes}</div>
     <div class="sheet"><h2>${t('Token and cost breakdown', 'Token 与费用构成')}</h2>
     ${bar('tokens', 'Tokens')}${bar('cost', t('Est. cost', '估算费用'))}
     <table><thead><tr><th>${t('Category', '类别')}</th><th>Tokens</th><th>${t('Token %', '用量占比')}</th>

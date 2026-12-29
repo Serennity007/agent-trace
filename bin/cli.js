@@ -30,7 +30,7 @@ program
   .name('agent-trace')
   .description('Trace your AI coding agent - costs, tokens, tool health, session timeline')
   .version(pkg.version)
-  .argument('[directory]', 'Session directory to analyze', '.')
+  .argument('[directory]', 'Search only this directory. Omit it to search the default log locations in your home directory.')
   .option('-s, --session <id>', 'Analyze specific session ID')
   .option('-j, --json', 'Output as JSON')
   .option('--html <file>', 'Write an offline aggregate report to a new .html file')
@@ -41,7 +41,8 @@ program
   .option('--all', 'Show all sessions (including empty)')
   .addHelpText('after', `
 ${chalk.bold('Examples:')}
-  $ ${chalk.cyan('agent-trace')}                        # Auto-detect agent
+  $ ${chalk.cyan('agent-trace')}                        # Search default log locations
+  $ ${chalk.cyan('agent-trace .')}                      # Search only the current directory
   $ ${chalk.cyan('agent-trace -a claude-code')}         # Analyze Claude Code sessions
   $ ${chalk.cyan('agent-trace -a kimi-code')}           # Analyze Kimi Code sessions
   $ ${chalk.cyan('agent-trace -a opencode')}             # Analyze OpenCode sessions

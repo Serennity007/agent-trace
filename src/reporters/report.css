@@ -24,6 +24,9 @@ label:hover {border-color:var(--green)}
 .metrics>div:first-child strong {color:#c9f38e}
 .caption {font-weight:500}
 .note {color:#c1d8cf;font-size:13px}
+.outcomes {display:flex;flex-wrap:wrap;gap:2px 15px;align-items:baseline;margin:9px 4px 0;font-size:13px;color:var(--hint)}
+.outcomes>span:first-child {color:var(--green);font-weight:600}
+.outcomes b {margin-left:4px}
 .sheet {border:1px solid var(--rule);border-radius:17px;background:#fff;margin-top:16px;padding:22px 26px}
 .stack,.track {background:#edf2ee;border-radius:6px;overflow:hidden}
 .split {display:grid;grid-template-columns:76px 1fr;align-items:center;gap:8px;font-size:13px;font-weight:600}

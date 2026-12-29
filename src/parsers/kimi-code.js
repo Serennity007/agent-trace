@@ -8,6 +8,13 @@ function callId(event) {
   return event.toolCallId ?? event.tool_call_id ?? event.callId ?? event.call_id ?? event.id;
 }
 
+function parseTime(value) {
+  // Numeric timestamps are milliseconds. Zero is valid, null and booleans are not.
+  if (typeof value !== 'number' && typeof value !== 'string' && !(value instanceof Date)) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
 /**
  * Parse Kimi Code session logs
  * Sessions: ~/.kimi-code/sessions/<workspace>/<session>/
@@ -86,12 +93,9 @@ class KimiCodeParser {
         }
       }
     }
-    // Sort by state.updatedAt descending (most recent first)
-    sessions.sort((a, b) => {
-      const timeA = a.state?.updatedAt ? new Date(a.state.updatedAt).getTime() : 0;
-      const timeB = b.state?.updatedAt ? new Date(b.state.updatedAt).getTime() : 0;
-      return timeB - timeA;
-    });
+    // Show the most recent sessions first, followed by those without a valid date.
+    const updated = s => parseTime(s.state?.updatedAt)?.getTime() ?? Number.MIN_SAFE_INTEGER;
+    sessions.sort((a, b) => updated(b) - updated(a));
     return sessions;
   }
 
@@ -99,8 +103,8 @@ class KimiCodeParser {
     const parsed = {
       id: session.id,
       agentName: this.agentName,
-      startTime: null,
-      endTime: null,
+      startTime: parseTime(session.state?.createdAt),
+      endTime: parseTime(session.state?.updatedAt),
       duration: 0,
       messages: [],
       toolCalls: [],
@@ -110,15 +114,6 @@ class KimiCodeParser {
       retries: 0,
       workspace: session.workspace,
     };
-
-    // Parse state.json for timing
-    if (session.state) {
-      parsed.startTime = session.state.createdAt ? new Date(session.state.createdAt) : null;
-      parsed.endTime = session.state.updatedAt ? new Date(session.state.updatedAt) : null;
-      if (parsed.startTime && parsed.endTime) {
-        parsed.duration = (parsed.endTime - parsed.startTime) / 1000;
-      }
-    }
 
     // Parse every agent wire.jsonl (main plus subagents) for conversation data
     for (const wireFile of this.getWireFiles(session.path)) {
@@ -132,7 +127,7 @@ class KimiCodeParser {
         for (const line of lines) {
           try {
             const entry = JSON.parse(line);
-            const timestamp = entry.time ? new Date(entry.time) : null;
+            const timestamp = parseTime(entry.time);
 
             if (timestamp) {
               if (!parsed.startTime || timestamp < parsed.startTime) parsed.startTime = timestamp;
@@ -232,8 +227,12 @@ class KimiCodeParser {
       } catch (e) { /* file read error */ }
     }
 
-    // Recalculate duration
-    if (parsed.startTime && parsed.endTime) {
+    // Merge messages only after resolving calls within each agent's own log.
+    // Stable sorting preserves source order for ties and for undated messages at the end.
+    const messageTime = m => m.timestamp?.getTime() ?? Number.MAX_SAFE_INTEGER;
+    parsed.messages.sort((a, b) => messageTime(a) - messageTime(b));
+
+    if (parsed.startTime && parsed.endTime && parsed.endTime >= parsed.startTime) {
       parsed.duration = (parsed.endTime - parsed.startTime) / 1000;
     }
 

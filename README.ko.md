@@ -8,6 +8,8 @@
 
 # 🔍 Agent Trace
 
+**[영어 또는 중국어로 데모 열기](https://serennity007.github.io/Serennity007-portfolio/agent-trace.html)** · [HTML](docs/synthetic-report.html) · [JSON](examples/report-demo/open.json)
+
 <div align="center">
 
 **AI 에이전트가 실제로 무엇을 하고 있나요? 비용, 토큰, 도구 상태, 모든 대화를 추적하세요.**

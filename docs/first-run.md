@@ -2,7 +2,7 @@
 
 [English guide](../README.md) · [中文指南](../README.zh.md) · [Synthetic logs / 合成日志](../examples/report-demo)
 
-[Download the sample / 下载离线样例](https://github.com/Serennity007/agent-trace/raw/refs/heads/main/docs/synthetic-report.html) · [HTML source / HTML 源码](synthetic-report.html)
+[Open the demo / 在线体验](https://serennity007.github.io/Serennity007-portfolio/agent-trace.html) · Select **Download offline HTML** to save a copy. 中文界面可点“下载离线报告”。 · [HTML source / HTML 源码](synthetic-report.html)
 
 ## 1. Run from source / 从源码运行
 
@@ -41,6 +41,10 @@ In the full report, output accounts for 81,180 tokens (6.6%) and an estimated $0
 
 ## 3. Inspect one failure / 定位一次失败
 
+Select OpenCode in the HTML report. It has 2 successes out of 3 known outcomes (66.7%). All agents combined have 14 out of 15 (93.3%). Unresolved calls are excluded. A dash means that no results are known.
+
+在 HTML 报告里选择 OpenCode，已知结果中 2 次成功、1 次失败，成功率为 66.7%。全部智能体合计 14 次成功、1 次失败，成功率为 93.3%。未返回结果的调用不计入分母，没有已知结果时显示横线。
+
 ```sh
 node bin/cli.js examples/report-demo -a opencode --json
 ```
@@ -61,3 +65,9 @@ Look for `toolUsage.test.failed` equal to 1. In the [source fixture](../examples
 If the report layout, rates or fixtures change, generate a fresh file with the full `examples/report-demo` command above. Review it, replace `docs/synthetic-report.html` with that file and run `npm test`. Use only the bundled fixtures.
 
 修改报告布局、费率或样例后，按上面的完整导出命令重新生成文件。检查后用它替换 `docs/synthetic-report.html`，再运行 `npm test`。示例文件只使用仓库自带的合成日志。
+
+### Publishing the portfolio example / 发布作品集样例
+
+Run `node scripts/portfolio-demo.cjs` in the source checkout. Save its UTF-8 output as `agent-trace.html` and copy `docs/synthetic-report.html` beside it as `agent-trace-sample.html`. Publish both together in the portfolio root after verifying the sample against the bundled fixtures. Personal reports must stay separate.
+
+在源码目录运行 `node scripts/portfolio-demo.cjs`，将 UTF-8 输出保存为 `agent-trace.html`，将 `docs/synthetic-report.html` 复制为同目录下的 `agent-trace-sample.html`。核对合成样例后，将这两个文件一起放在作品集根目录。不要使用个人会话报告。

@@ -6,15 +6,17 @@ Compare token usage, estimated cost and tool failures across **Codex, Claude Cod
 
 [First run](docs/first-run.md) · [Supported logs](#supported-logs) · [Pricing assumptions](src/pricing.js) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
-## Try the offline report
+## Try the report
+
+**[Open the interactive demo](https://serennity007.github.io/Serennity007-portfolio/agent-trace.html)** · No setup or personal logs. Download the standalone HTML from the demo.
 
 **What costs the most?** In the six synthetic sessions below, output accounts for just **6.6% of tokens** and **40.8% of estimated cost**. Cache reads account for 67.4% of tokens and 23.0% of cost. Match the colors across the two bars to see why volume and spending differ.
 
 ![Six synthetic sessions with token and cost shares by category and estimated cost by agent](docs/report-en.png)
 
-**[Download the offline sample](https://github.com/Serennity007/agent-trace/raw/refs/heads/main/docs/synthetic-report.html)** · [View the HTML source](docs/synthetic-report.html) · [Inspect the six logs](examples/report-demo)
+Choose **OpenCode**. Two of its three calls succeeded (**66.7%**). Switch back to **All agents** and the rate becomes **14/15 = 93.3%**. Calls without a known outcome stay out of the denominator.
 
-Open the downloaded file locally. Try selecting **OpenCode** to find the one reported failure. This sample needs no installation, account or personal logs.
+[Check the failed call](examples/report-demo/open.json) · [Inspect all six logs](examples/report-demo) · [Offline HTML source](docs/synthetic-report.html)
 
 ### Generate the same report
 
@@ -89,3 +91,5 @@ node --test test/report.test.cjs
 The first command runs the full suite. The second isolates the [offline export checks](test/report.test.cjs), including filtering, cost totals, empty inputs, output privacy and overwrite protection. In CI, run these checks against the bundled fixtures after installing dependencies. An empty runner home gives no evidence about your own usage.
 
 [CI workflow](.github/workflows/ci.yml) · [Contributing](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)
+
+**More experiments** · [Follow Serennity007](https://github.com/Serennity007) for agent experiments and tool updates. Try [MurmurBay](https://serennity007.github.io/murmurbay/) to replay a rumor with the same random seed.

@@ -8,6 +8,8 @@
 
 # 🔍 Agent Trace
 
+**[جرّب العرض بالإنجليزية أو الصينية](https://serennity007.github.io/Serennity007-portfolio/agent-trace.html)** · [HTML](docs/synthetic-report.html) · [JSON](examples/report-demo/open.json)
+
 <div align="center">
 
 **ماذا يفعل مساعدك الذكي بالفعل؟ تتبّع التكاليف، والرموز، وصحة الأدوات، وكل محادثة.**

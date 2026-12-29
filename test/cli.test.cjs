@@ -23,6 +23,13 @@ function runDiscovery(env) {
     env,
   });
 }
+test('--help explains how an explicit directory limits log discovery', () => {
+  const result = spawnSync(process.execPath, [path.join(root, 'bin/cli.js'), '--help'], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const help = result.stdout.replace(/\s+/g, ' ');
+  assert.match(help, /Search only this directory\. Omit it to search .*home directory/i);
+  assert.doesNotMatch(help, /\(default: "\."\)/);
+});
 test('explicit empty directory yields JSON without discovering personal logs', () => withFolder(dir => {
   const result = run(dir);
   assert.equal(result.status, 0, result.stderr);

@@ -40,6 +40,28 @@ test('price each agent separately and count only explicit tool failures', () => 
   assert.equal(combined.failed, 1);
 });
 
+test('HTML weights tool success by known calls and recalculates per agent', () => {
+  const a = session('codex', {});
+  const b = session('opencode', {});
+  a.toolCalls = [{ success: true }, { success: false }, {}, { success: null }];
+  b.toolCalls = [{ success: true }];
+  const outcomes = [...renderReport([a, b]).matchAll(/<div class="outcomes">(.+?)<\/div>/g)].map(m => m[1]);
+  assert.equal(outcomes.length, 3);
+  assert.match(outcomes[0], /66\.7%.*2 of 3 known outcomes succeeded.*已知结果 3 次，成功 2 次/);
+  assert.match(outcomes[1], /50\.0%.*1 of 2/);
+  assert.match(outcomes[2], /100\.0%.*1 of 1/);
+});
+
+test('HTML distinguishes all failures from missing outcomes and no calls', () => {
+  const record = session('kimi-code', {});
+  for (const calls of [[], [{}], [{ success: null }, { success: 'unknown' }]]) {
+    record.toolCalls = calls;
+    assert.match(renderReport([record]), /<b>—<\/b>.*No known outcomes.*暂无已知结果/);
+  }
+  record.toolCalls = [{ success: false }, {}];
+  assert.match(renderReport([record]), /<b>0\.0%<\/b>.*0 of 1/);
+});
+
 test('an offline report never embeds raw session metadata, text or tool details', () => {
   const marker = 'NOT-FOR-EXPORT</style><script>alert(1)</script>';
   const raw = {
@@ -83,6 +105,8 @@ test('mixed demo includes every agent, with totals matching the CLI JSON even wi
   assert.match(html, /81,180<\/td>\s*<td>6\.6%<\/td><td>\$0\.9870<\/td>\s*<td>40\.8%<\/td>/);
   assert.equal((html.match(/class="split"/g) || []).length, 10);
   assert.equal((html.match(/class="bar-row"/g) || []).length, 4);
+  assert.match(html, /93\.3%.*14 of 15 known outcomes succeeded/);
+  assert.match(html, /66\.7%.*2 of 3 known outcomes succeeded/);
   assert.doesNotMatch(html, /Synthetic request|synthetic-open|codex-1|example-2|Synthetic failure/);
 });
 
@@ -146,4 +170,20 @@ test('offline totals and output stay identical when log discovery order changes'
       session('codex', { input: Number.MAX_SAFE_INTEGER }), session(agent, { output: 1 }),
     ]), /Unsafe token total/);
   }
+});
+
+test('public demo uses the checked-in sample even when the working directory changes', t => {
+  const { dir } = setup(t);
+  const result = spawnSync(process.execPath, [path.join(root, 'scripts/portfolio-demo.cjs')], {
+    cwd: dir, encoding: 'utf8', env: { ...process.env, HOME: dir, USERPROFILE: dir },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const sample = fs.readFileSync(path.join(root, 'docs/synthetic-report.html'), 'utf8');
+  const panels = html => html.slice(html.indexOf('<div class="views">'), html.indexOf('<footer>'));
+  assert.ok(panels(sample).includes('14 of 15 known outcomes succeeded'));
+  assert.equal(panels(result.stdout), panels(sample));
+  assert.match(result.stdout, /href="agent-trace-sample.html" download="agent-trace-sample.html"/);
+  assert.match(result.stdout, /Six synthetic sessions.*六个合成会话/);
+  assert.doesNotMatch(result.stdout, /<script|<iframe|<form|Synthetic request|Synthetic failure/i);
+  assert.doesNotMatch(sample, /https?:|<nav|<aside|<details/i);
 });
